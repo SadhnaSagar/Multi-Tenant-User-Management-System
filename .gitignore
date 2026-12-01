@@ -1,0 +1,25 @@
+# Binaries & build output
+/bin/
+/tmp/
+*.exe
+*.test
+coverage.*
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Web UI
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+
+# Go
+vendor/

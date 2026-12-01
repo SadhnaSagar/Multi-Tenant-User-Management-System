@@ -1,0 +1,94 @@
+# One-command local environment:  docker compose up -d --build
+#
+#   API + Swagger   http://localhost:8080/swagger/index.html
+#   Admin web UI    http://localhost:3000
+#   Mailpit inbox   http://localhost:8025   (invitation / reset e-mails)
+#   Grafana         http://localhost:3001   (admin / admin)
+#   Prometheus      http://localhost:9090
+#
+# Values below are development defaults; override them in a .env file.
+
+x-api-env: &api-env
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgres://app:app@postgres:5432/usermgmt?sslmode=disable
+  REDIS_ADDR: redis:6379
+  JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789abcdef}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+  BCRYPT_COST: ${BCRYPT_COST:-12}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+  LOGIN_RATE_LIMIT_PER_MIN: ${LOGIN_RATE_LIMIT_PER_MIN:-20}
+  API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-1200}
+  SEED_PLATFORM_ADMIN_EMAIL: ${SEED_PLATFORM_ADMIN_EMAIL:-admin@platform.local}
+  SEED_PLATFORM_ADMIN_PASSWORD: ${SEED_PLATFORM_ADMIN_PASSWORD:-Admin@12345}
+  SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Passw0rd!}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: usermgmt
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d usermgmt"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # volatile-lru: only keys with a TTL (cache entries) are ever evicted.
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru", "--save", ""]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025", "1025:1025"]
+    restart: unless-stopped
+
+  # Applies database migrations, then exits.
+  migrate:
+    build: .
+    image: usermgmt-api:local
+    command: ["migrate", "up"]
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  # Loads demo organizations/users (idempotent), then exits.
+  seed:
+    image: usermgmt-api:local
+    command: ["seed"]
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: "no"
+
+  api:
+    image: usermgmt-api:local
+    command: ["serve"]
+    environment: *api-env
+    ports: ["8080:8080"]
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
