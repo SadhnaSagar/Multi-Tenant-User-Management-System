@@ -355,10 +355,10 @@ func (s *Service) validateTOTP(ctx context.Context, u dbgen.User, code string) (
 	if err != nil {
 		return false, fmt.Errorf("decrypt mfa secret: %w", err)
 	}
-	ok, err := totp.ValidateCustom(code, secret, s.now().UTC(), totp.ValidateOpts{
+	// A malformed code yields an error from the library; it is simply an invalid code.
+	if ok, _ := totp.ValidateCustom(code, secret, s.now().UTC(), totp.ValidateOpts{
 		Period: 30, Skew: 1, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
-	})
-	if err != nil || !ok {
+	}); !ok {
 		return false, nil
 	}
 	fresh, err := s.rdb.SetNX(ctx, "mfa:used:"+u.ID.String()+":"+code, 1, 90*time.Second).Result()

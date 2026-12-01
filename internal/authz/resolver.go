@@ -250,7 +250,7 @@ func (r *Resolver) ResolveAPIKey(ctx context.Context, keyHash string) (Principal
 	}
 	// Record usage (throttled in SQL to one write per minute per key).
 	go func(id uuid.UUID) {
-		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
 		_ = r.db.TouchAPIKey(c, id)
 	}(ck.ID)

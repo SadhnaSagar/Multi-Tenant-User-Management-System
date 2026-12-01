@@ -25,7 +25,10 @@ func TestTenantIsolation_CrossTenantAccessIs404(t *testing.T) {
 	keyAID := str(key.data()["id"])
 
 	B := bearer(ownerB.Access) // B is an Owner: it holds every permission in its own tenant
-	cases := []struct{ method, path string; body any }{
+	cases := []struct {
+		method, path string
+		body         any
+	}{
 		{"GET", "/users/" + userA.UserID, nil},
 		{"PATCH", "/users/" + userA.UserID, map[string]any{"full_name": "hacked"}},
 		{"DELETE", "/users/" + userA.UserID, nil},

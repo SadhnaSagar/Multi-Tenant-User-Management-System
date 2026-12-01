@@ -105,11 +105,11 @@ func healthcheck() error {
 		}
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + addr + "/healthz")
+	resp, err := client.Get("http://" + addr + "/healthz") //nolint:gosec,noctx // address comes from our own HTTP_ADDR env var (local loopback probe)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unhealthy: %d", resp.StatusCode)
 	}
@@ -132,7 +132,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Mailer: mailer.NewSMTP(cfg.Mail, log), Logger: log})
 	if err != nil {

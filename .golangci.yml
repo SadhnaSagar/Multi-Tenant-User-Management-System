@@ -1,0 +1,31 @@
+version: "2"
+run:
+  timeout: 5m
+  build-tags: [integration]
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+  settings:
+    staticcheck:
+      checks: ["all", "-S1016", "-QF1008", "-ST1000", "-ST1003"] # explicit DTO->input mapping keeps transport and domain decoupled
+    gosec:
+      excludes:
+        - G115 # int conversions are bounded by validation
+  exclusions:
+    paths:
+      - internal/store/dbgen
+      - docs/swagger
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, errcheck, bodyclose]
+formatters:
+  enable: [gofmt]

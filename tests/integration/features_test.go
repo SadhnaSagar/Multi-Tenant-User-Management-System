@@ -171,7 +171,7 @@ func TestAPIKeys_ScopedPermissionsAndRevocation(t *testing.T) {
 	expect(t, do(t, "GET", "/users", nil, apiKey(key)), 200)
 	expect(t, do(t, "GET", "/users", nil, withHeader("Authorization", "ApiKey "+key)), 200)
 	expectErr(t, do(t, "POST", "/roles", map[string]any{"name": "x"}, apiKey(key)), 403, "FORBIDDEN")
-	expectErr(t, do(t, "GET", "/me", nil, apiKey(key)), 403, "FORBIDDEN")      // users only
+	expectErr(t, do(t, "GET", "/me", nil, apiKey(key)), 403, "FORBIDDEN")       // users only
 	expectErr(t, do(t, "GET", "/api-keys", nil, apiKey(key)), 403, "FORBIDDEN") // keys cannot manage keys
 	list := do(t, "GET", "/api-keys", nil, B).list()
 	if strings.Contains(string(do(t, "GET", "/api-keys", nil, B).Raw), key) || len(list) != 1 {

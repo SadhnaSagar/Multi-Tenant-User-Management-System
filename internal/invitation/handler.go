@@ -157,7 +157,7 @@ func (h *Handler) Import(c *gin.Context) {
 		httpx.Fail(c, apperr.Internal(err))
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	res, err := h.svc.Import(c.Request.Context(), authz.MustPrincipal(c), f)
 	if err != nil {
 		httpx.Fail(c, err)

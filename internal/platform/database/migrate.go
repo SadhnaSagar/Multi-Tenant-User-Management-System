@@ -28,7 +28,7 @@ func Migrate(migrations fs.FS, databaseURL, direction string) error {
 	if err != nil {
 		return fmt.Errorf("init migrate: %w", err)
 	}
-	defer m.Close()
+	defer func() { _, _ = m.Close() }()
 
 	switch direction {
 	case "up":

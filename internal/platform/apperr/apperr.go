@@ -27,7 +27,7 @@ const (
 	CodeValidation          = "VALIDATION_ERROR"
 	CodeBadRequest          = "BAD_REQUEST"
 	CodeUnauthorized        = "UNAUTHORIZED"
-	CodeInvalidCredentials  = "INVALID_CREDENTIALS"
+	CodeInvalidCredentials  = "INVALID_CREDENTIALS" //nolint:gosec // an error code, not a credential
 	CodeTokenExpired        = "TOKEN_EXPIRED"
 	CodeSessionRevoked      = "SESSION_REVOKED"
 	CodeTenantSuspended     = "TENANT_SUSPENDED"
