@@ -70,12 +70,16 @@ Password for every demo user: **`Passw0rd!`**
 
 | E-mail | Organization code | Role | What to try |
 |---|---|---|---|
-| `owner@acme.test` | `acme` | Owner | Everything, including the role matrix |
-| `admin@acme.test` | `acme` | Admin | Users, invitations, audit; no role editing |
-| `manager@acme.test` | `acme` | Manager | Insert, update and read users; **delete returns 403** |
-| `ravi@example.test` | `acme` or `globex` | Admin in acme, Manager in globex | Switch organization |
-| `owner@globex.test` | `globex` | Owner | Request an Acme user id: **404** |
+| `owner@neosofttech.test` | `neosofttech` | Owner | Everything, including the role matrix |
+| `admin@neosofttech.test` | `neosofttech` | Admin | Users, invitations, audit; no role editing |
+| `manager@neosofttech.test` | `neosofttech` | Manager | Insert, update and read users; **delete returns 403** |
+| `ravi@example.test` | `neosofttech` or `airtel` | Admin in NeoSoft Technologies, Manager in Airtel | Switch organization |
+| `owner@airtel.test` | `airtel` | Owner | Request a NeoSoft Technologies user id: **404** |
 | `admin@platform.local` / `Admin@12345` | *(leave empty)* | Platform super-admin | Create or suspend organizations |
+
+Demo organizations: **NeoSoft Technologies** (`neosofttech`), **Airtel** (`airtel`), **InfoBeans** (`infobeans`),
+**Wipro** (`wipro`) and **Tutree Technologies** (`tutree`). Each of Airtel, InfoBeans, Wipro and Tutree Technologies has
+`owner@<code>.test` (Owner) and `manager@<code>.test` (Manager).
 
 Admin and Manager are **example data**, not built-in roles. Each organization creates its own roles.
 
@@ -86,13 +90,13 @@ API=http://localhost:8080/api/v1
 login() { curl -s $API/auth/login -H 'Content-Type: application/json' \
   -d "{\"email\":\"$1\",\"password\":\"Passw0rd!\",\"tenant_code\":\"$2\"}" | jq -r .data.access_token; }
 
-MANAGER=$(login manager@acme.test acme)
-GLOBEX=$(login owner@globex.test globex)
+MANAGER=$(login manager@neosofttech.test neosofttech)
+AIRTEL=$(login owner@airtel.test airtel)
 
 curl -s $API/users -H "Authorization: Bearer $MANAGER" | jq '.pagination'        # 200
 ID=$(curl -s "$API/users?search=staff1" -H "Authorization: Bearer $MANAGER" | jq -r '.data[0].id')
 curl -s -X DELETE $API/users/$ID -H "Authorization: Bearer $MANAGER" | jq .error   # 403 FORBIDDEN, missing user:delete
-curl -s $API/users/$ID -H "Authorization: Bearer $GLOBEX" | jq .error             # 404 NOT_FOUND (other tenant)
+curl -s $API/users/$ID -H "Authorization: Bearer $AIRTEL" | jq .error             # 404 NOT_FOUND (other tenant)
 curl -s $API/users | jq .error                                                    # 401 UNAUTHORIZED
 ```
 

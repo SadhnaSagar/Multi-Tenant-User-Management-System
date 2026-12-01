@@ -39,7 +39,7 @@ type LogDTO struct {
 type ActorDTO struct {
 	Type  string     `json:"type" example:"user"`
 	ID    *uuid.UUID `json:"id,omitempty"`
-	Email string     `json:"email,omitempty" example:"owner@acme.test"`
+	Email string     `json:"email,omitempty" example:"owner@neosofttech.test"`
 }
 
 type TargetDTO struct {

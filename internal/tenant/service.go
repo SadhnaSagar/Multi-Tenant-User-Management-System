@@ -89,8 +89,8 @@ type Settings struct {
 
 type TenantDTO struct {
 	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name" example:"Acme Corp"`
-	Code      string    `json:"code" example:"acme"`
+	Name      string    `json:"name" example:"NeoSoft Technologies"`
+	Code      string    `json:"code" example:"neosofttech"`
 	Status    string    `json:"status" example:"active"`
 	Settings  Settings  `json:"settings"`
 	Version   int32     `json:"version" example:"2"`

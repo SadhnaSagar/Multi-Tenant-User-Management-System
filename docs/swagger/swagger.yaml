@@ -23,7 +23,7 @@ definitions:
       new_account:
         type: boolean
       tenant_code:
-        example: acme
+        example: neosofttech
         type: string
     type: object
   AccountDTO:
@@ -57,7 +57,7 @@ definitions:
   ActorDTO:
     properties:
       email:
-        example: owner@acme.test
+        example: owner@neosofttech.test
         type: string
       id:
         type: string
@@ -209,7 +209,7 @@ definitions:
   CreateUserRequest:
     properties:
       email:
-        example: new.user@acme.test
+        example: new.user@neosofttech.test
         maxLength: 320
         type: string
       full_name:
@@ -449,7 +449,7 @@ definitions:
   ForgotPasswordRequest:
     properties:
       email:
-        example: owner@acme.test
+        example: owner@neosofttech.test
         maxLength: 320
         type: string
     required:
@@ -587,7 +587,7 @@ definitions:
   LoginRequest:
     properties:
       email:
-        example: owner@acme.test
+        example: owner@neosofttech.test
         maxLength: 320
         type: string
       password:
@@ -595,7 +595,7 @@ definitions:
         maxLength: 128
         type: string
       tenant_code:
-        example: acme
+        example: neosofttech
         maxLength: 50
         type: string
     required:
@@ -667,7 +667,7 @@ definitions:
   MFASetupResponse:
     properties:
       otpauth_url:
-        example: otpauth://totp/UserManagement:owner@acme.test?...
+        example: otpauth://totp/UserManagement:owner@neosofttech.test?...
         type: string
       qr_code_png:
         example: data:image/png;base64,iVBORw0...
@@ -893,10 +893,10 @@ definitions:
       full_name:
         type: string
       tenant_code:
-        example: acme
+        example: neosofttech
         type: string
       tenant_name:
-        example: Acme Corp
+        example: NeoSoft Technologies
         type: string
     type: object
   RefreshRequest:
@@ -1098,7 +1098,7 @@ definitions:
   SwitchTenantRequest:
     properties:
       tenant_code:
-        example: globex
+        example: airtel
         maxLength: 50
         type: string
     required:
@@ -1116,14 +1116,14 @@ definitions:
   TenantDTO:
     properties:
       code:
-        example: acme
+        example: neosofttech
         type: string
       created_at:
         type: string
       id:
         type: string
       name:
-        example: Acme Corp
+        example: NeoSoft Technologies
         type: string
       settings:
         $ref: '#/definitions/Settings'
@@ -1139,12 +1139,12 @@ definitions:
   TenantSummary:
     properties:
       code:
-        example: acme
+        example: neosofttech
         type: string
       id:
         type: string
       name:
-        example: Acme Corp
+        example: NeoSoft Technologies
         type: string
     type: object
   TokenResponse:
@@ -1196,7 +1196,7 @@ definitions:
   UpdateTenantRequest:
     properties:
       name:
-        example: Acme Corporation
+        example: NeoSoft Technologies Ltd
         maxLength: 200
         minLength: 2
         type: string
@@ -1276,7 +1276,7 @@ definitions:
   UserSummary:
     properties:
       email:
-        example: owner@acme.test
+        example: owner@neosofttech.test
         type: string
       full_name:
         example: Asha Owner

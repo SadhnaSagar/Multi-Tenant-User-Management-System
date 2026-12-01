@@ -209,7 +209,7 @@ func (h *Handler) Current(c *gin.Context) {
 }
 
 type UpdateTenantRequest struct {
-	Name                  *string `json:"name" binding:"omitempty,min=2,max=200" example:"Acme Corporation"`
+	Name                  *string `json:"name" binding:"omitempty,min=2,max=200" example:"NeoSoft Technologies Ltd"`
 	PasswordMinLength     *int32  `json:"password_min_length" binding:"omitempty,gte=8,lte=128" example:"12"`
 	PasswordRequireUpper  *bool   `json:"password_require_upper"`
 	PasswordRequireLower  *bool   `json:"password_require_lower"`

@@ -114,13 +114,13 @@ func NewService(repo Repository, tx database.Tx[Repository], tokens *TokenManage
 
 type TenantSummary struct {
 	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name" example:"Acme Corp"`
-	Code string    `json:"code" example:"acme"`
+	Name string    `json:"name" example:"NeoSoft Technologies"`
+	Code string    `json:"code" example:"neosofttech"`
 }
 
 type UserSummary struct {
 	ID              uuid.UUID `json:"id"`
-	Email           string    `json:"email" example:"owner@acme.test"`
+	Email           string    `json:"email" example:"owner@neosofttech.test"`
 	FullName        string    `json:"full_name" example:"Asha Owner"`
 	MFAEnabled      bool      `json:"mfa_enabled"`
 	IsPlatformAdmin bool      `json:"is_platform_admin"`

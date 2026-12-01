@@ -187,7 +187,7 @@ func (s *Service) ChangePassword(ctx context.Context, p authz.Principal, current
 
 type MFASetupResponse struct {
 	Secret     string `json:"secret" example:"JBSWY3DPEHPK3PXP"`
-	OTPAuthURL string `json:"otpauth_url" example:"otpauth://totp/UserManagement:owner@acme.test?..."`
+	OTPAuthURL string `json:"otpauth_url" example:"otpauth://totp/UserManagement:owner@neosofttech.test?..."`
 	QRCodePNG  string `json:"qr_code_png" example:"data:image/png;base64,iVBORw0..."`
 }
 

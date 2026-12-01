@@ -8,9 +8,10 @@ import { api, ApiError, describe } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
 const demo = [
-  { email: "owner@acme.test", org: "acme", note: "Owner, full access" },
-  { email: "manager@acme.test", org: "acme", note: "Manager, cannot delete" },
-  { email: "ravi@example.test", org: "acme", note: "Member of two organizations" },
+  { email: "owner@neosofttech.test", org: "neosofttech", note: "Owner, full access" },
+  { email: "manager@neosofttech.test", org: "neosofttech", note: "Manager, cannot delete" },
+  { email: "ravi@example.test", org: "neosofttech", note: "Member of two organizations" },
+  { email: "owner@airtel.test", org: "airtel", note: "Owner of another organization" },
   { email: "admin@platform.local", org: "", note: "Platform admin (Admin@12345)" },
 ];
 
@@ -87,7 +88,7 @@ function LoginForm() {
         <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </Field>
       <Field label="Organization code" hint="Platform administrators leave this empty.">
-        <Input value={org} onChange={(e) => setOrg(e.target.value.toLowerCase())} placeholder="acme" />
+        <Input value={org} onChange={(e) => setOrg(e.target.value.toLowerCase())} placeholder="neosofttech" />
       </Field>
       <Button variant="primary" busy={busy} className="w-full justify-center">Sign in</Button>
       <p className="text-sm">

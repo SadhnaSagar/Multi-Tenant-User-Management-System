@@ -95,7 +95,7 @@ func (h *Handler) Get(c *gin.Context) {
 }
 
 type CreateUserRequest struct {
-	Email    string      `json:"email" binding:"required,email,max=320" example:"new.user@acme.test"`
+	Email    string      `json:"email" binding:"required,email,max=320" example:"new.user@neosofttech.test"`
 	FullName string      `json:"full_name" binding:"required,min=1,max=200" example:"New User"`
 	Password string      `json:"password" binding:"required,max=128" example:"Str0ng!Passw0rd"`
 	RoleIDs  []uuid.UUID `json:"role_ids" binding:"max=50" swaggertype:"array,string"`

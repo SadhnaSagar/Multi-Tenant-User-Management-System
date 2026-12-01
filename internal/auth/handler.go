@@ -16,9 +16,9 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 // ---------------------------------------------------------------------------
 
 type LoginRequest struct {
-	Email      string `json:"email" binding:"required,email,max=320" example:"owner@acme.test"`
+	Email      string `json:"email" binding:"required,email,max=320" example:"owner@neosofttech.test"`
 	Password   string `json:"password" binding:"required,max=128" example:"Passw0rd!"`
-	TenantCode string `json:"tenant_code" binding:"omitempty,max=50" example:"acme"`
+	TenantCode string `json:"tenant_code" binding:"omitempty,max=50" example:"neosofttech"`
 }
 
 // Login godoc
@@ -107,7 +107,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 }
 
 type ForgotPasswordRequest struct {
-	Email string `json:"email" binding:"required,email,max=320" example:"owner@acme.test"`
+	Email string `json:"email" binding:"required,email,max=320" example:"owner@neosofttech.test"`
 }
 
 // ForgotPassword godoc
@@ -182,7 +182,7 @@ func (h *Handler) Logout(c *gin.Context) {
 }
 
 type SwitchTenantRequest struct {
-	TenantCode string `json:"tenant_code" binding:"required,max=50" example:"globex"`
+	TenantCode string `json:"tenant_code" binding:"required,max=50" example:"airtel"`
 }
 
 // SwitchTenant godoc

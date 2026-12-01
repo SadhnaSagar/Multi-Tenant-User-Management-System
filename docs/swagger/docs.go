@@ -3102,7 +3102,7 @@ const docTemplate = `{
                 },
                 "tenant_code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 }
             }
         },
@@ -3153,7 +3153,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "id": {
                     "type": "string"
@@ -3371,7 +3371,7 @@ const docTemplate = `{
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "new.user@acme.test"
+                    "example": "new.user@neosofttech.test"
                 },
                 "full_name": {
                     "type": "string",
@@ -3731,7 +3731,7 @@ const docTemplate = `{
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 }
             }
         },
@@ -3932,7 +3932,7 @@ const docTemplate = `{
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "password": {
                     "type": "string",
@@ -3942,7 +3942,7 @@ const docTemplate = `{
                 "tenant_code": {
                     "type": "string",
                     "maxLength": 50,
-                    "example": "acme"
+                    "example": "neosofttech"
                 }
             }
         },
@@ -4040,7 +4040,7 @@ const docTemplate = `{
             "properties": {
                 "otpauth_url": {
                     "type": "string",
-                    "example": "otpauth://totp/UserManagement:owner@acme.test?..."
+                    "example": "otpauth://totp/UserManagement:owner@neosofttech.test?..."
                 },
                 "qr_code_png": {
                     "type": "string",
@@ -4374,11 +4374,11 @@ const docTemplate = `{
                 },
                 "tenant_code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "tenant_name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 }
             }
         },
@@ -4674,7 +4674,7 @@ const docTemplate = `{
                 "tenant_code": {
                     "type": "string",
                     "maxLength": 50,
-                    "example": "globex"
+                    "example": "airtel"
                 }
             }
         },
@@ -4696,7 +4696,7 @@ const docTemplate = `{
             "properties": {
                 "code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "created_at": {
                     "type": "string"
@@ -4706,7 +4706,7 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 },
                 "settings": {
                     "$ref": "#/definitions/Settings"
@@ -4729,14 +4729,14 @@ const docTemplate = `{
             "properties": {
                 "code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "id": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 }
             }
         },
@@ -4812,7 +4812,7 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 200,
                     "minLength": 2,
-                    "example": "Acme Corporation"
+                    "example": "NeoSoft Technologies Ltd"
                 },
                 "password_min_length": {
                     "type": "integer",
@@ -4923,7 +4923,7 @@ const docTemplate = `{
             "properties": {
                 "email": {
                     "type": "string",
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "full_name": {
                     "type": "string",

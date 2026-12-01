@@ -40,19 +40,31 @@ type demoTenant struct {
 }
 
 var tenants = []demoTenant{
-	{"Acme Corp", "acme", []demoUser{
-		{"owner@acme.test", "Asha Owner", []string{"Owner"}},
-		{"admin@acme.test", "Arjun Admin", []string{"Admin"}},
-		{"manager@acme.test", "Meera Manager", []string{"Manager"}},
+	{"NeoSoft Technologies", "neosofttech", []demoUser{
+		{"owner@neosofttech.test", "Asha Owner", []string{"Owner"}},
+		{"admin@neosofttech.test", "Arjun Admin", []string{"Admin"}},
+		{"manager@neosofttech.test", "Meera Manager", []string{"Manager"}},
 		{"ravi@example.test", "Ravi Multi-Tenant", []string{"Admin"}},
-		{"staff1@acme.test", "Sanjay Staff", nil},
-		{"staff2@acme.test", "Priya Staff", nil},
-		{"staff3@acme.test", "Kiran Staff", nil},
+		{"staff1@neosofttech.test", "Sanjay Staff", nil},
+		{"staff2@neosofttech.test", "Priya Staff", nil},
+		{"staff3@neosofttech.test", "Kiran Staff", nil},
 	}},
-	{"Globex Inc", "globex", []demoUser{
-		{"owner@globex.test", "Gita Owner", []string{"Owner"}},
-		{"manager@globex.test", "Gaurav Manager", []string{"Manager"}},
+	{"Airtel", "airtel", []demoUser{
+		{"owner@airtel.test", "Gita Owner", []string{"Owner"}},
+		{"manager@airtel.test", "Gaurav Manager", []string{"Manager"}},
 		{"ravi@example.test", "Ravi Multi-Tenant", []string{"Manager"}},
+	}},
+	{"InfoBeans", "infobeans", []demoUser{
+		{"owner@infobeans.test", "Isha Owner", []string{"Owner"}},
+		{"manager@infobeans.test", "Imran Manager", []string{"Manager"}},
+	}},
+	{"Wipro", "wipro", []demoUser{
+		{"owner@wipro.test", "Waman Owner", []string{"Owner"}},
+		{"manager@wipro.test", "Willa Manager", []string{"Manager"}},
+	}},
+	{"Tutree Technologies", "tutree", []demoUser{
+		{"owner@tutree.test", "Tanvi Owner", []string{"Owner"}},
+		{"manager@tutree.test", "Tarun Manager", []string{"Manager"}},
 	}},
 }
 

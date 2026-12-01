@@ -29,10 +29,10 @@ if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }
 """.strip().splitlines()
 
 OVERRIDES = {  # nicer default bodies for the most used requests
-    ("post", "/auth/login"): {"email": "owner@acme.test", "password": "Passw0rd!", "tenant_code": "acme"},
+    ("post", "/auth/login"): {"email": "owner@neosofttech.test", "password": "Passw0rd!", "tenant_code": "neosofttech"},
     ("post", "/auth/refresh"): {"refresh_token": "{{refreshToken}}"},
     ("post", "/auth/login/mfa"): {"mfa_token": "{{mfaToken}}", "code": "123456"},
-    ("post", "/auth/switch-tenant"): {"tenant_code": "globex"},
+    ("post", "/auth/switch-tenant"): {"tenant_code": "airtel"},
 }
 
 
@@ -108,8 +108,8 @@ collection = {
     "info": {
         "name": spec["info"]["title"],
         "description": "Generated from docs/swagger/swagger.json. Run 'Auth > Log in' first: tokens are stored automatically.\n\n"
-                       "Demo accounts (password Passw0rd!): owner@acme.test, admin@acme.test, manager@acme.test (tenant acme), "
-                       "owner@globex.test (globex), ravi@example.test (both). Platform admin: admin@platform.local / Admin@12345 (no tenant_code).",
+                       "Demo accounts (password Passw0rd!): owner@neosofttech.test, admin@neosofttech.test, manager@neosofttech.test (tenant neosofttech), "
+                       "owner@airtel.test (airtel), ravi@example.test (both). Platform admin: admin@platform.local / Admin@12345 (no tenant_code).",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
     "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{accessToken}}", "type": "string"}]},

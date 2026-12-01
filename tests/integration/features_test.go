@@ -25,7 +25,7 @@ func TestUsers_CRUD_Pagination_Filtering(t *testing.T) {
 
 	// Weak password and duplicate e-mail are rejected with clear codes.
 	expectErr(t, do(t, "POST", "/users", map[string]any{"email": uniq("w") + "@example.test", "full_name": "W", "password": "short"}, B), 400, "WEAK_PASSWORD")
-	expectErr(t, do(t, "POST", "/users", map[string]any{"email": "manager@acme.test", "full_name": "Dup", "password": demoPassword}, B), 409, "EMAIL_TAKEN")
+	expectErr(t, do(t, "POST", "/users", map[string]any{"email": "manager@neosofttech.test", "full_name": "Dup", "password": demoPassword}, B), 409, "EMAIL_TAKEN")
 
 	// Disable → filtered, cannot log in to this tenant.
 	u := r.list()[0].(map[string]any)
@@ -99,12 +99,12 @@ func TestInvitation_NewAndExistingAccounts(t *testing.T) {
 	}
 
 	// 2) person who already has an account elsewhere (no password needed)
-	inv2 := do(t, "POST", "/invitations", map[string]any{"email": "manager@globex.test"}, B)
+	inv2 := do(t, "POST", "/invitations", map[string]any{"email": "manager@airtel.test"}, B)
 	expect(t, inv2, 201)
-	tok2 := tokenFromMail(t, "manager@globex.test")
+	tok2 := tokenFromMail(t, "manager@airtel.test")
 	expect(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok2}), 200)
-	login(t, "manager@globex.test", demoPassword, code)
-	expectErr(t, do(t, "POST", "/invitations", map[string]any{"email": "manager@globex.test"}, B), 409, "ALREADY_MEMBER")
+	login(t, "manager@airtel.test", demoPassword, code)
+	expectErr(t, do(t, "POST", "/invitations", map[string]any{"email": "manager@airtel.test"}, B), 409, "ALREADY_MEMBER")
 
 	// 3) revoked invitations cannot be used
 	email3 := uniq("rev") + "@example.test"

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Multi-Tenant User Management API",
-    "description": "Generated from docs/swagger/swagger.json. Run 'Auth > Log in' first: tokens are stored automatically.\n\nDemo accounts (password Passw0rd!): owner@acme.test, admin@acme.test, manager@acme.test (tenant acme), owner@globex.test (globex), ravi@example.test (both). Platform admin: admin@platform.local / Admin@12345 (no tenant_code).",
+    "description": "Generated from docs/swagger/swagger.json. Run 'Auth > Log in' first: tokens are stored automatically.\n\nDemo accounts (password Passw0rd!): owner@neosofttech.test, admin@neosofttech.test, manager@neosofttech.test (tenant neosofttech), owner@airtel.test (airtel), ravi@example.test (both). Platform admin: admin@platform.local / Admin@12345 (no tenant_code).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -62,7 +62,7 @@
             "description": "Email + password + organization code. Returns an access token (JWT, 15 min) and a rotating refresh token (7 days), both scoped to ONE organization. Platform super-admins omit tenant_code to get a platform-scoped token. If the user has 2FA enabled, the response contains mfa_required=true and an mfa_token to exchange at /auth/login/mfa.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"owner@acme.test\",\n  \"password\": \"Passw0rd!\",\n  \"tenant_code\": \"acme\"\n}",
+              "raw": "{\n  \"email\": \"owner@neosofttech.test\",\n  \"password\": \"Passw0rd!\",\n  \"tenant_code\": \"neosofttech\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -190,7 +190,7 @@
             "description": "Always returns 202 (does not reveal whether the e-mail exists). The link is valid for 30 minutes and works once.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"owner@acme.test\"\n}",
+              "raw": "{\n  \"email\": \"owner@neosofttech.test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -311,7 +311,7 @@
             "description": "Returns new tokens scoped to another organization the user belongs to and revokes the current session.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_code\": \"globex\"\n}",
+              "raw": "{\n  \"tenant_code\": \"airtel\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -699,7 +699,7 @@
             "description": "Password policy and 2FA enforcement. When require_mfa is turned on, members without 2FA must enrol before using the API (403 MFA_SETUP_REQUIRED).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"password_min_length\": 12,\n  \"password_require_lower\": false,\n  \"password_require_number\": false,\n  \"password_require_symbol\": true,\n  \"password_require_upper\": false,\n  \"require_mfa\": true\n}",
+              "raw": "{\n  \"name\": \"NeoSoft Technologies Ltd\",\n  \"password_min_length\": 12,\n  \"password_require_lower\": false,\n  \"password_require_number\": false,\n  \"password_require_symbol\": true,\n  \"password_require_upper\": false,\n  \"require_mfa\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -821,7 +821,7 @@
             "description": "Creates a new account with an initial password in this organization. For people who already have an account (e.g. in another organization) use POST /invitations.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"new.user@acme.test\",\n  \"full_name\": \"New User\",\n  \"password\": \"Str0ng!Passw0rd\",\n  \"role_ids\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"email\": \"new.user@neosofttech.test\",\n  \"full_name\": \"New User\",\n  \"password\": \"Str0ng!Passw0rd\",\n  \"role_ids\": [\n    \"\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -3095,7 +3095,7 @@
                 },
                 "tenant_code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 }
             }
         },
@@ -3146,7 +3146,7 @@
             "properties": {
                 "email": {
                     "type": "string",
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "id": {
                     "type": "string"
@@ -3364,7 +3364,7 @@
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "new.user@acme.test"
+                    "example": "new.user@neosofttech.test"
                 },
                 "full_name": {
                     "type": "string",
@@ -3724,7 +3724,7 @@
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 }
             }
         },
@@ -3925,7 +3925,7 @@
                 "email": {
                     "type": "string",
                     "maxLength": 320,
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "password": {
                     "type": "string",
@@ -3935,7 +3935,7 @@
                 "tenant_code": {
                     "type": "string",
                     "maxLength": 50,
-                    "example": "acme"
+                    "example": "neosofttech"
                 }
             }
         },
@@ -4033,7 +4033,7 @@
             "properties": {
                 "otpauth_url": {
                     "type": "string",
-                    "example": "otpauth://totp/UserManagement:owner@acme.test?..."
+                    "example": "otpauth://totp/UserManagement:owner@neosofttech.test?..."
                 },
                 "qr_code_png": {
                     "type": "string",
@@ -4367,11 +4367,11 @@
                 },
                 "tenant_code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "tenant_name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 }
             }
         },
@@ -4667,7 +4667,7 @@
                 "tenant_code": {
                     "type": "string",
                     "maxLength": 50,
-                    "example": "globex"
+                    "example": "airtel"
                 }
             }
         },
@@ -4689,7 +4689,7 @@
             "properties": {
                 "code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "created_at": {
                     "type": "string"
@@ -4699,7 +4699,7 @@
                 },
                 "name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 },
                 "settings": {
                     "$ref": "#/definitions/Settings"
@@ -4722,14 +4722,14 @@
             "properties": {
                 "code": {
                     "type": "string",
-                    "example": "acme"
+                    "example": "neosofttech"
                 },
                 "id": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string",
-                    "example": "Acme Corp"
+                    "example": "NeoSoft Technologies"
                 }
             }
         },
@@ -4805,7 +4805,7 @@
                     "type": "string",
                     "maxLength": 200,
                     "minLength": 2,
-                    "example": "Acme Corporation"
+                    "example": "NeoSoft Technologies Ltd"
                 },
                 "password_min_length": {
                     "type": "integer",
@@ -4916,7 +4916,7 @@
             "properties": {
                 "email": {
                     "type": "string",
-                    "example": "owner@acme.test"
+                    "example": "owner@neosofttech.test"
                 },
                 "full_name": {
                     "type": "string",

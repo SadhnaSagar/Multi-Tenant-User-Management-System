@@ -76,7 +76,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   {initials(me.tenant!.name)}
                 </span>
                 <div className="min-w-0">
-                  <p className="font-bold leading-tight truncate">{me.tenant!.name}</p>
+                  <p className="font-bold leading-tight line-clamp-2">{me.tenant!.name}</p>
                   <p className="text-xs text-muted">Organization code {me.tenant!.code}</p>
                 </div>
               </div>

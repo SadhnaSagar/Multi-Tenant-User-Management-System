@@ -328,8 +328,8 @@ func (s *Service) Resend(ctx context.Context, p authz.Principal, id uuid.UUID) (
 type PreviewDTO struct {
 	Email         string    `json:"email"`
 	FullName      string    `json:"full_name"`
-	TenantName    string    `json:"tenant_name" example:"Acme Corp"`
-	TenantCode    string    `json:"tenant_code" example:"acme"`
+	TenantName    string    `json:"tenant_name" example:"NeoSoft Technologies"`
+	TenantCode    string    `json:"tenant_code" example:"neosofttech"`
 	AccountExists bool      `json:"account_exists"`
 	ExpiresAt     time.Time `json:"expires_at"`
 }
@@ -368,7 +368,7 @@ type AcceptInput struct {
 }
 
 type AcceptResult struct {
-	TenantCode string `json:"tenant_code" example:"acme"`
+	TenantCode string `json:"tenant_code" example:"neosofttech"`
 	Email      string `json:"email"`
 	NewAccount bool   `json:"new_account"`
 }

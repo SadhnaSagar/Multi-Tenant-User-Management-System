@@ -108,7 +108,7 @@ func TestRoles_CRUD_Clone_Matrix(t *testing.T) {
 }
 
 func TestAuthzCheckAndMyPermissions(t *testing.T) {
-	mgr := login(t, "manager@acme.test", demoPassword, "acme")
+	mgr := login(t, "manager@neosofttech.test", demoPassword, "neosofttech")
 	r := do(t, "POST", "/authz/check", map[string]any{"permissions": []string{"user:create", "user:delete"}}, bearer(mgr.Access))
 	expect(t, r, 200)
 	res := r.data()["results"].(map[string]any)

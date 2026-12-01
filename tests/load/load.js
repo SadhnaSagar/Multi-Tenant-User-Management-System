@@ -51,19 +51,19 @@ function login(email, tenant) {
 }
 
 export function setup() {
-  const owner = login('owner@acme.test', 'acme');
-  const manager = login('manager@acme.test', 'acme');
-  const globex = login('owner@globex.test', 'globex');
+  const owner = login('owner@neosofttech.test', 'neosofttech');
+  const manager = login('manager@neosofttech.test', 'neosofttech');
+  const airtel = login('owner@airtel.test', 'airtel');
   // Throwaway users for reads and writes, so the demo accounts are never modified.
   const run = Date.now().toString(36);
   const ids = [];
   for (let i = 0; i < 20; i++) {
-    const r = http.post(`${BASE}/users`, JSON.stringify({ email: `load-${run}-${i}@acme.test`, full_name: `Load user ${i}`, password: 'L0ad-Test-Pass' }),
+    const r = http.post(`${BASE}/users`, JSON.stringify({ email: `load-${run}-${i}@neosofttech.test`, full_name: `Load user ${i}`, password: 'L0ad-Test-Pass' }),
       { headers: { Authorization: `Bearer ${owner}`, 'Content-Type': 'application/json' } });
     if (r.status !== 201) throw new Error(`create load user failed: ${r.status} ${r.body}`);
     ids.push(r.json('data.id'));
   }
-  return { owner, manager, globex, userIds: ids };
+  return { owner, manager, airtel, userIds: ids };
 }
 
 export default function (data) {
@@ -101,7 +101,7 @@ export default function (data) {
     group('forbidden + cross-tenant (must be denied)', () => {
       const denied = (tok, status) => Object.assign(as(tok, 'read'), { responseCallback: http.expectedStatuses(status) });
       const f = http.del(`${BASE}/users/${id}`, null, denied(data.manager, 403)); // manager lacks user:delete
-      const x = http.get(`${BASE}/users/${id}`, denied(data.globex, 404));         // other tenant -> 404
+      const x = http.get(`${BASE}/users/${id}`, denied(data.airtel, 404));         // other tenant -> 404
       forbiddenOK.add(f.status === 403);
       forbiddenOK.add(x.status === 404);
     });
