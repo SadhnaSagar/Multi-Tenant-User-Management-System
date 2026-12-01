@@ -54,11 +54,16 @@ export function setup() {
   const owner = login('owner@acme.test', 'acme');
   const manager = login('manager@acme.test', 'acme');
   const globex = login('owner@globex.test', 'globex');
-  const users = http.get(`${BASE}/users?limit=50`, { headers: { Authorization: `Bearer ${owner}` } }).json('data');
-  // Only users that belong exclusively to acme (ravi is also a globex member,
-  // so globex may legitimately see him).
-  const acmeOnly = users.filter((u) => u.email.endsWith('@acme.test'));
-  return { owner, manager, globex, userIds: acmeOnly.map((u) => u.id) };
+  // Throwaway users for reads and writes, so the demo accounts are never modified.
+  const run = Date.now().toString(36);
+  const ids = [];
+  for (let i = 0; i < 20; i++) {
+    const r = http.post(`${BASE}/users`, JSON.stringify({ email: `load-${run}-${i}@acme.test`, full_name: `Load user ${i}`, password: 'L0ad-Test-Pass' }),
+      { headers: { Authorization: `Bearer ${owner}`, 'Content-Type': 'application/json' } });
+    if (r.status !== 201) throw new Error(`create load user failed: ${r.status} ${r.body}`);
+    ids.push(r.json('data.id'));
+  }
+  return { owner, manager, globex, userIds: ids };
 }
 
 export default function (data) {
@@ -102,7 +107,7 @@ export default function (data) {
     });
   } else {
     group('update user (write + audit log in one tx)', () => {
-      const r = http.patch(`${BASE}/users/${id}`, JSON.stringify({ full_name: `Load ${__VU}-${__ITER}` }), as(data.owner, 'write'));
+      const r = http.patch(`${BASE}/users/${id}`, JSON.stringify({ full_name: `Load user ${__VU}-${__ITER}` }), as(data.owner, 'write'));
       check(r, { 'patch 200': (x) => x.status === 200 });
     });
   }

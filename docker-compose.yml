@@ -90,6 +90,17 @@ services:
       mailpit: { condition: service_started }
     restart: unless-stopped
 
+  web:
+    build:
+      context: ./web
+      args:
+        # The browser calls the API directly, so this is the host-visible URL.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8080}
+    image: usermgmt-web:local
+    ports: ["3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
   prometheus:
     image: prom/prometheus:latest
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
