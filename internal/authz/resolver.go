@@ -194,6 +194,66 @@ func (r *Resolver) MarkSessionsRevoked(ctx context.Context, ids ...uuid.UUID) {
 	}
 }
 
+// AuthorizeSession is the hot path executed on every user request. It checks
+// session revocation, tenant/membership state and loads permissions using
+// two pipelined Redis round trips in the common (cached) case:
+//
+//	1) GET authz:ver:{tenant}, GET authz:sess:{sid}
+//	2) GET authz:state:{tenant}:{ver}:{user}, GET authz:perms:{tenant}:{ver}:{user}
+//
+// Anything missing is loaded from PostgreSQL and written back.
+func (r *Resolver) AuthorizeSession(ctx context.Context, tenantID, userID, sessionID uuid.UUID) (PermissionSet, error) {
+	pipe := r.rdb.Pipeline()
+	verCmd := pipe.Get(ctx, versionKey(tenantID))
+	sessCmd := pipe.Get(ctx, sessionKey(sessionID))
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		r.cacheError("authorize", err)
+		return r.authorizeFromDB(ctx, tenantID, userID, sessionID)
+	}
+	switch v, err := sessCmd.Result(); {
+	case err == nil && v != "1":
+		return nil, ErrSessionRevoked
+	case errors.Is(err, redis.Nil):
+		if err := r.CheckSession(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
+	ver, _ := verCmd.Int64() // missing key = version 0
+
+	stateKey := fmt.Sprintf("authz:state:%s:%d:%s", tenantID, ver, userID)
+	permKey := fmt.Sprintf("authz:perms:%s:%d:%s", tenantID, ver, userID)
+	vals, err := r.rdb.MGet(ctx, stateKey, permKey).Result()
+	if err != nil {
+		r.cacheError("authorize", err)
+		return r.authorizeFromDB(ctx, tenantID, userID, sessionID)
+	}
+	if s, ok := vals[0].(string); ok {
+		if err := stateError(s); err != nil {
+			return nil, err
+		}
+	} else if err := r.CheckMembership(ctx, tenantID, userID); err != nil {
+		return nil, err
+	}
+	if p, ok := vals[1].(string); ok {
+		var codes []string
+		if json.Unmarshal([]byte(p), &codes) == nil {
+			r.m.PermissionCache.WithLabelValues("hit").Inc()
+			return NewPermissionSet(codes...), nil
+		}
+	}
+	return r.Permissions(ctx, tenantID, userID)
+}
+
+func (r *Resolver) authorizeFromDB(ctx context.Context, tenantID, userID, sessionID uuid.UUID) (PermissionSet, error) {
+	if err := r.CheckSession(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	if err := r.CheckMembership(ctx, tenantID, userID); err != nil {
+		return nil, err
+	}
+	return r.Permissions(ctx, tenantID, userID)
+}
+
 // ---------------------------------------------------------------------------
 // API keys
 // ---------------------------------------------------------------------------

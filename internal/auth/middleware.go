@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/authz"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/apperr"
@@ -68,38 +69,39 @@ func Authenticate(tm *TokenManager, resolver *authz.Resolver) gin.HandlerFunc {
 				unauthorized(c, apperr.CodeUnauthorized, "invalid access token")
 				return
 			}
-			if err := resolver.CheckSession(ctx, sessionID); err != nil {
-				if errors.Is(err, authz.ErrSessionRevoked) {
-					unauthorized(c, apperr.CodeSessionRevoked, "session has been signed out")
-					return
-				}
-				httpx.Fail(c, apperr.Internal(err))
-				return
-			}
 			p = authz.Principal{
 				Type: authz.ActorUser, UserID: userID, Email: claims.Email, TenantID: tenantID,
 				SessionID: sessionID, Scope: authz.Scope(claims.Scope), IsPlatformAdmin: claims.Platform,
 				MFASetupPending: claims.MFASetup, Permissions: authz.PermissionSet{},
 			}
-			if p.Scope == authz.ScopeTenant {
-				if err := resolver.CheckMembership(ctx, tenantID, userID); err != nil {
-					switch {
-					case errors.Is(err, authz.ErrTenantSuspended):
-						unauthorized(c, apperr.CodeTenantSuspended, "the organization is suspended")
-					case errors.Is(err, authz.ErrNoAccess):
-						unauthorized(c, apperr.CodeUnauthorized, "your access to this organization has been removed or disabled")
-					default:
-						httpx.Fail(c, apperr.Internal(err))
-					}
+			switch {
+			case p.Scope == authz.ScopeTenant:
+				perms, err := resolver.AuthorizeSession(ctx, tenantID, userID, sessionID)
+				switch {
+				case errors.Is(err, authz.ErrSessionRevoked):
+					unauthorized(c, apperr.CodeSessionRevoked, "session has been signed out")
 					return
-				}
-				perms, err := resolver.Permissions(ctx, tenantID, userID)
-				if err != nil {
+				case errors.Is(err, authz.ErrTenantSuspended):
+					unauthorized(c, apperr.CodeTenantSuspended, "the organization is suspended")
+					return
+				case errors.Is(err, authz.ErrNoAccess):
+					unauthorized(c, apperr.CodeUnauthorized, "your access to this organization has been removed or disabled")
+					return
+				case err != nil:
 					httpx.Fail(c, apperr.Internal(err))
 					return
 				}
 				p.Permissions = perms
-			} else if p.Scope != authz.ScopePlatform || !p.IsPlatformAdmin {
+			case p.Scope == authz.ScopePlatform && p.IsPlatformAdmin:
+				if err := resolver.CheckSession(ctx, sessionID); err != nil {
+					if errors.Is(err, authz.ErrSessionRevoked) {
+						unauthorized(c, apperr.CodeSessionRevoked, "session has been signed out")
+						return
+					}
+					httpx.Fail(c, apperr.Internal(err))
+					return
+				}
+			default:
 				unauthorized(c, apperr.CodeUnauthorized, "invalid access token")
 				return
 			}
@@ -118,7 +120,7 @@ func Authenticate(tm *TokenManager, resolver *authz.Resolver) gin.HandlerFunc {
 		c.Set(authz.GinPrincipalKey, p)
 		ctx = authz.WithPrincipal(ctx, p)
 		l := logger.FromContext(ctx).With("actor_type", string(p.Type), "actor_id", p.ActorID().String())
-		if p.TenantID.String() != "00000000-0000-0000-0000-000000000000" {
+		if p.TenantID != uuid.Nil {
 			l = l.With("tenant_id", p.TenantID.String())
 		}
 		c.Request = c.Request.WithContext(logger.WithContext(ctx, l))
