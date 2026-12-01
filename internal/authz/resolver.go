@@ -198,8 +198,8 @@ func (r *Resolver) MarkSessionsRevoked(ctx context.Context, ids ...uuid.UUID) {
 // session revocation, tenant/membership state and loads permissions using
 // two pipelined Redis round trips in the common (cached) case:
 //
-//	1) GET authz:ver:{tenant}, GET authz:sess:{sid}
-//	2) GET authz:state:{tenant}:{ver}:{user}, GET authz:perms:{tenant}:{ver}:{user}
+//  1. GET authz:ver:{tenant}, GET authz:sess:{sid}
+//  2. GET authz:state:{tenant}:{ver}:{user}, GET authz:perms:{tenant}:{ver}:{user}
 //
 // Anything missing is loaded from PostgreSQL and written back.
 func (r *Resolver) AuthorizeSession(ctx context.Context, tenantID, userID, sessionID uuid.UUID) (PermissionSet, error) {
