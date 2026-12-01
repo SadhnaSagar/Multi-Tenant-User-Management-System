@@ -12,12 +12,6 @@ import (
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/store/dbgen"
 )
 
-// Repository is the audit module's persistence port (implemented by sqlc's dbgen.Queries).
-type Repository interface {
-	ListTenantAuditLogs(ctx context.Context, arg dbgen.ListTenantAuditLogsParams) ([]dbgen.AuditLog, error)
-	ListPlatformAuditLogs(ctx context.Context, arg dbgen.ListPlatformAuditLogsParams) ([]dbgen.AuditLog, error)
-}
-
 type Service struct{ repo Repository }
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }

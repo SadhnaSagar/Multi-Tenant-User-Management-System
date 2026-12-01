@@ -146,7 +146,7 @@ Other targets: `make test`, `make test-integration`, `make cover`, `make lint`, 
 | Suite | Command | What it covers |
 |---|---|---|
 | Unit | `make test` | Password policy, AES-GCM, JWT (expiry, `alg:none`, tampering, key rotation), permission sets, escalation guard, role/user service rules with in-memory fakes, HTTP helpers |
-| Integration | `make test-integration` | Real Postgres + Redis via **testcontainers**; 28 tests incl. **cross-tenant 404s on 15 endpoints**, 401 vs 403, refresh-token reuse, instant permission revocation, lockout, 2FA, invitations, password reset, suspension, API keys, idempotency, ETags, CSV |
+| Integration (70 % combined coverage) | `make test-integration` | Real Postgres + Redis via **testcontainers**; 34 tests incl. **cross-tenant 404s on 15 endpoints**, 401 vs 403, refresh-token reuse, instant permission revocation, lockout, 2FA, invitations, password reset, suspension, API keys, idempotency, ETags, CSV |
 | Load | `make loadtest` | k6 mixed traffic incl. 403/404 assertions under load ([results](tests/load/RESULTS.md)) |
 
 CI (GitHub Actions) runs lint (golangci-lint), checks that sqlc and Swagger output are up to date, runs unit and
@@ -160,7 +160,7 @@ internal/
   app/                   composition root: wiring + routes
   auth/                  login, MFA, tokens (JWT), sessions, password reset, auth middleware
   authz/                 principal, permission catalogue, Redis-cached resolver, Require() middleware
-  tenant/ user/ role/    feature modules: handler.go → service.go → Repository (sqlc)
+  tenant/ user/ role/    feature modules: handler.go → service.go → repository.go (implemented by sqlc)
   invitation/ apikey/ audit/
   platform/              config-free infrastructure: database, cache, httpx, middleware, mailer,
                          metrics, security (bcrypt, AES-GCM, tokens), apperr, logger

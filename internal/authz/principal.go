@@ -113,6 +113,7 @@ func (s PermissionSet) Codes() []string {
 
 // Diff returns codes added and removed going from old to new.
 func Diff(old, new []string) (added, removed []string) {
+	added, removed = []string{}, []string{}
 	o, n := NewPermissionSet(old...), NewPermissionSet(new...)
 	for _, c := range new {
 		if !o.Has(c) && !slices.Contains(added, c) {
