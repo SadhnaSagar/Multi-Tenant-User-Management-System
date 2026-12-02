@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -36,7 +37,7 @@ func TestRBAC_MultipleRolesUnionPermissions(t *testing.T) {
 func TestRBAC_PrivilegeEscalationBlocked(t *testing.T) {
 	code, owner := newTenant(t)
 	// A "role manager" who may edit roles but does not hold audit:read.
-	mgr, _ := createUser(t, owner, code, "role:create", "role:read", "role:update", "role:assign", "user:read")
+	mgr, _ := createUser(t, owner, code, "role:create", "role:read", "role:update", "role:assign", "user:read", "apikey:create")
 
 	expectErr(t, do(t, "POST", "/roles", map[string]any{"name": "Escalate", "permissions": []string{"audit:read"}}, bearer(mgr.Access)), 403, "PRIVILEGE_ESCALATION")
 	ok := do(t, "POST", "/roles", map[string]any{"name": "Fine", "permissions": []string{"user:read"}}, bearer(mgr.Access))
@@ -52,6 +53,8 @@ func TestRBAC_PrivilegeEscalationBlocked(t *testing.T) {
 		}
 	}
 	expectErr(t, do(t, "POST", "/users/"+mgr.UserID+"/roles/"+ownerRole, nil, bearer(mgr.Access)), 403, "PRIVILEGE_ESCALATION")
+	// Nor create an API key with more power than it has.
+	expectErr(t, do(t, "POST", "/api-keys", map[string]any{"name": "key", "permissions": []string{"audit:read"}}, bearer(mgr.Access)), 403, "PRIVILEGE_ESCALATION")
 }
 
 func TestRBAC_OwnerRoleAndLastOwnerProtection(t *testing.T) {
@@ -76,7 +79,7 @@ func TestRBAC_OwnerRoleAndLastOwnerProtection(t *testing.T) {
 	expectErr(t, do(t, "DELETE", "/users/"+second.UserID, nil, bearer(second.Access)), 409, "CONFLICT") // cannot remove yourself
 }
 
-func TestRoles_CRUD_Matrix(t *testing.T) {
+func TestRoles_CRUD_Clone_Matrix(t *testing.T) {
 	_, owner := newTenant(t)
 	B := bearer(owner.Access)
 	c := do(t, "POST", "/roles", map[string]any{"name": "Support", "description": "help desk", "permissions": []string{"user:read", "user:update"}}, B)
@@ -85,16 +88,36 @@ func TestRoles_CRUD_Matrix(t *testing.T) {
 	expectErr(t, do(t, "POST", "/roles", map[string]any{"name": "support"}, B), 409, "ROLE_NAME_TAKEN")
 	expectErr(t, do(t, "POST", "/roles", map[string]any{"name": "Bad", "permissions": []string{"nuke:everything"}}, B), 400, "VALIDATION_ERROR")
 
+	cl := do(t, "POST", "/roles/"+id+"/clone", map[string]any{"name": "Support L2"}, B)
+	expect(t, cl, 201)
+	if len(cl.data()["permissions"].([]any)) != 2 {
+		t.Fatalf("clone lost permissions: %v", cl.data())
+	}
 	m := do(t, "GET", "/roles/matrix", nil, B)
 	expect(t, m, 200)
-	if len(m.data()["resources"].([]any)) < 5 || len(m.data()["roles"].([]any)) != 2 {
+	if len(m.data()["resources"].([]any)) < 5 || len(m.data()["roles"].([]any)) != 3 {
 		t.Fatalf("unexpected matrix: %v", m.data())
 	}
 	expect(t, do(t, "DELETE", "/roles/"+id, nil, B), 204)
 	expectErr(t, do(t, "GET", "/roles/"+id, nil, B), 404, "NOT_FOUND")
 
 	perms := do(t, "GET", "/permissions", nil, B).list()
-	if len(perms) != 13 {
-		t.Fatalf("expected 13 permissions, got %d", len(perms))
+	if len(perms) != 21 {
+		t.Fatalf("expected 21 permissions, got %d", len(perms))
+	}
+}
+
+func TestAuthzCheckAndMyPermissions(t *testing.T) {
+	mgr := login(t, "manager@neosofttech.test", demoPassword, "neosofttech")
+	r := do(t, "POST", "/authz/check", map[string]any{"permissions": []string{"user:create", "user:delete"}}, bearer(mgr.Access))
+	expect(t, r, 200)
+	res := r.data()["results"].(map[string]any)
+	if res["user:create"] != true || res["user:delete"] != false || r.data()["allowed"] != false {
+		t.Fatalf("unexpected check result: %v", r.data())
+	}
+	p := do(t, "GET", "/me/permissions", nil, bearer(mgr.Access))
+	expect(t, p, 200)
+	if !strings.Contains(string(p.Raw), "user:update") {
+		t.Fatalf("missing user:update: %s", p.Raw)
 	}
 }

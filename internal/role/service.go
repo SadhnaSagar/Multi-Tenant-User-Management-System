@@ -52,6 +52,7 @@ type RoleDTO struct {
 	IsOwner     bool      `json:"is_owner"`
 	UserCount   int32     `json:"user_count" example:"4"`
 	Permissions []string  `json:"permissions,omitempty" example:"user:create,user:read,user:update"`
+	Version     int32     `json:"version" example:"3"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -139,7 +140,7 @@ func (s *Service) List(ctx context.Context, tenantID uuid.UUID, f ListFilter) ([
 	out := make([]RoleDTO, len(rows))
 	for i, r := range rows {
 		out[i] = RoleDTO{ID: r.ID, Name: r.Name, Description: r.Description, IsOwner: r.IsOwner, UserCount: r.UserCount,
-			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+			Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	}
 	return out, total, nil
 }
@@ -171,7 +172,7 @@ func (s *Service) detail(ctx context.Context, repo Repository, r dbgen.Role) (*R
 		return nil, apperr.Internal(err)
 	}
 	return &RoleDTO{ID: r.ID, Name: r.Name, Description: r.Description, IsOwner: r.IsOwner, UserCount: n,
-		Permissions: codes, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}, nil
+		Permissions: codes, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}, nil
 }
 
 type CreateInput struct {
@@ -217,6 +218,7 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 type UpdateInput struct {
 	Name        *string
 	Description *string
+	IfMatch     string // optional ETag
 }
 
 func (s *Service) Update(ctx context.Context, p authz.Principal, id uuid.UUID, in UpdateInput) (*RoleDTO, error) {
@@ -228,6 +230,9 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, id uuid.UUID, i
 		}
 		if err != nil {
 			return err
+		}
+		if in.IfMatch != "" && in.IfMatch != httpx.VersionTag(role.Version) {
+			return apperr.VersionMismatch()
 		}
 		name, desc := role.Name, role.Description
 		if in.Name != nil {
@@ -262,7 +267,7 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, id uuid.UUID, i
 
 // SetPermissions replaces a role's permissions. The caller must hold every
 // permission being added or removed.
-func (s *Service) SetPermissions(ctx context.Context, p authz.Principal, id uuid.UUID, codes []string) (*RoleDTO, error) {
+func (s *Service) SetPermissions(ctx context.Context, p authz.Principal, id uuid.UUID, codes []string, ifMatch string) (*RoleDTO, error) {
 	codes, err := s.validateCodes(ctx, codes)
 	if err != nil {
 		return nil, err
@@ -278,6 +283,9 @@ func (s *Service) SetPermissions(ctx context.Context, p authz.Principal, id uuid
 		}
 		if role.IsOwner {
 			return apperr.Conflict(apperr.CodeOwnerRoleProtected, "the Owner role always has every permission")
+		}
+		if ifMatch != "" && ifMatch != httpx.VersionTag(role.Version) {
+			return apperr.VersionMismatch()
 		}
 		current, err := r.ListRolePermissionCodes(ctx, id)
 		if err != nil {
@@ -295,6 +303,10 @@ func (s *Service) SetPermissions(ctx context.Context, p authz.Principal, id uuid
 				return err
 			}
 		}
+		if err := r.BumpRoleVersion(ctx, dbgen.BumpRoleVersionParams{TenantID: p.TenantID, ID: id}); err != nil {
+			return err
+		}
+		role.Version++
 		if err := s.audit.Record(ctx, r, audit.Entry{TenantID: &p.TenantID, Action: audit.ActionRolePermissionsChanged,
 			TargetType: "role", TargetID: id.String(),
 			Metadata: map[string]any{"name": role.Name, "added": added, "removed": removed}}); err != nil {
@@ -345,6 +357,53 @@ func (s *Service) Delete(ctx context.Context, p authz.Principal, id uuid.UUID) e
 	}
 	s.authz.Invalidate(ctx, p.TenantID)
 	return nil
+}
+
+// Clone copies a role and its permissions under a new name.
+func (s *Service) Clone(ctx context.Context, p authz.Principal, id uuid.UUID, name string) (*RoleDTO, error) {
+	src, err := s.repo.GetRole(ctx, dbgen.GetRoleParams{TenantID: p.TenantID, ID: id})
+	if database.IsNoRows(err) {
+		return nil, apperr.NotFound("role")
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	var codes []string
+	if src.IsOwner {
+		codes, err = s.allCodes(ctx)
+	} else {
+		codes, err = s.repo.ListRolePermissionCodes(ctx, id)
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if err := authz.EnsureCanGrant(p, codes); err != nil {
+		return nil, err
+	}
+	var out *RoleDTO
+	err = s.tx.WithTx(ctx, func(r Repository) error {
+		role, err := r.CreateRole(ctx, dbgen.CreateRoleParams{TenantID: p.TenantID, Name: strings.TrimSpace(name),
+			Description: src.Description})
+		if err != nil {
+			return err
+		}
+		if len(codes) > 0 {
+			if err := r.AddRolePermissions(ctx, dbgen.AddRolePermissionsParams{RoleID: role.ID, Codes: codes}); err != nil {
+				return err
+			}
+		}
+		if err := s.audit.Record(ctx, r, audit.Entry{TenantID: &p.TenantID, Action: audit.ActionRoleCloned,
+			TargetType: "role", TargetID: role.ID.String(),
+			Metadata: map[string]any{"source_role_id": id, "source_name": src.Name, "name": role.Name, "permissions": codes}}); err != nil {
+			return err
+		}
+		out, err = s.detail(ctx, r, role)
+		return err
+	})
+	if err != nil {
+		return nil, mapRoleErr(err)
+	}
+	return out, nil
 }
 
 // Matrix returns every role of the tenant against the full permission catalogue.
@@ -400,7 +459,7 @@ func (s *Service) Matrix(ctx context.Context, tenantID uuid.UUID) (*Matrix, erro
 func toSummaries(rs []dbgen.Role) []RoleDTO {
 	out := make([]RoleDTO, len(rs))
 	for i, r := range rs {
-		out[i] = RoleDTO{ID: r.ID, Name: r.Name, Description: r.Description, IsOwner: r.IsOwner,
+		out[i] = RoleDTO{ID: r.ID, Name: r.Name, Description: r.Description, IsOwner: r.IsOwner, Version: r.Version,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	}
 	return out
@@ -541,7 +600,7 @@ func (s *Service) ensureRolesInTenant(ctx context.Context, r Repository, tenantI
 	return nil
 }
 
-// EnsureCanAssignRoles is used by other modules (e.g. user creation) that hand out roles.
+// EnsureCanAssignRoles is used by other modules (users, invitations) that hand out roles.
 func (s *Service) EnsureCanAssignRoles(ctx context.Context, p authz.Principal, roleIDs []uuid.UUID) error {
 	roleIDs = uniqueIDs(roleIDs)
 	if err := s.ensureRolesInTenant(ctx, s.repo, p.TenantID, roleIDs); err != nil {
@@ -586,6 +645,9 @@ func mapRoleErr(err error) error {
 }
 
 func actorPtr(p authz.Principal) *uuid.UUID {
+	if p.Type != authz.ActorUser {
+		return nil
+	}
 	id := p.UserID
 	return &id
 }

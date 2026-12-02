@@ -1,7 +1,10 @@
 package audit
 
 import (
+	"encoding/csv"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -59,6 +62,7 @@ func (q listQuery) filter() (Filter, error) {
 // @Tags         Audit logs
 // @Produce      json
 // @Security     BearerAuth
+// @Security     ApiKeyAuth
 // @Param        action       query string false "Exact action, e.g. user.created"
 // @Param        actor_id     query string false "Actor id (uuid)"
 // @Param        target_type  query string false "Target type, e.g. user, role"
@@ -92,6 +96,64 @@ func (h *Handler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, httpx.CursorResponse[LogDTO]{Data: items, NextCursor: next})
 }
 
+// Export godoc
+// @Summary      Export audit logs as CSV
+// @Description  Streams all matching entries (max 100k rows) as CSV.
+// @Tags         Audit logs
+// @Produce      text/csv
+// @Security     BearerAuth
+// @Security     ApiKeyAuth
+// @Param        action   query string false "Exact action"
+// @Param        from     query string false "From (RFC3339)"
+// @Param        to       query string false "To (RFC3339)"
+// @Success      200 {string} string "CSV file"
+// @Failure      403 {object} httpx.ErrorBody
+// @Router       /audit-logs/export [get]
+func (h *Handler) Export(c *gin.Context) {
+	var q listQuery
+	if err := httpx.BindQuery(c, &q); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	f, err := q.filter()
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	f.TenantID, f.Cursor, f.Limit = nil, "", 1000
+	p := authz.MustPrincipal(c)
+
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-logs-%s.csv"`, time.Now().UTC().Format("20060102-150405")))
+	w := csv.NewWriter(c.Writer)
+	_ = w.Write([]string{"id", "created_at", "action", "actor_type", "actor_id", "actor_email", "target_type", "target_id", "ip_address", "request_id", "metadata"})
+	const maxRows = 100_000
+	written := 0
+	for written < maxRows {
+		items, next, err := h.svc.ListTenant(c.Request.Context(), p.TenantID, f)
+		if err != nil {
+			// Headers are already sent; abort the stream so the client sees a truncated file.
+			_ = c.Error(err)
+			return
+		}
+		for _, it := range items {
+			actorID := ""
+			if it.Actor.ID != nil {
+				actorID = it.Actor.ID.String()
+			}
+			_ = w.Write([]string{it.ID, it.CreatedAt.Format(time.RFC3339), it.Action, it.Actor.Type, actorID,
+				safeCSV(it.Actor.Email), it.Target.Type, it.Target.ID, it.IPAddress, it.RequestID, safeCSV(string(it.Metadata))})
+		}
+		written += len(items)
+		w.Flush()
+		if next == "" {
+			break
+		}
+		f.Cursor = next
+	}
+	w.Flush()
+}
+
 // ListPlatform godoc
 // @Summary      List audit logs across all organizations (super-admin)
 // @Tags         Platform
@@ -123,3 +185,14 @@ func (h *Handler) ListPlatform(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, httpx.CursorResponse[LogDTO]{Data: items, NextCursor: next})
 }
+
+// safeCSV neutralises spreadsheet formula injection (=, +, -, @ prefixes).
+func safeCSV(s string) string {
+	if s != "" && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@') {
+		return "'" + s
+	}
+	return s
+}
+
+// SafeCSV is exported for other modules' exports.
+func SafeCSV(s string) string { return safeCSV(s) }

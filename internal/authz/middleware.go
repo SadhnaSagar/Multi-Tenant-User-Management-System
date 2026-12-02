@@ -44,6 +44,29 @@ func Require(m *metrics.Metrics, codes ...string) gin.HandlerFunc {
 	}
 }
 
+// RequireTenant allows any tenant-scoped caller (user or API key).
+func RequireTenant() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if MustPrincipal(c).Scope != ScopeTenant {
+			httpx.Fail(c, apperr.Forbidden("this endpoint requires an organization-scoped token"))
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireUser rejects API keys (e.g. for /me endpoints or managing API keys,
+// so a leaked key cannot mint new keys).
+func RequireUser() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !MustPrincipal(c).IsUser() {
+			httpx.Fail(c, apperr.Forbidden("this endpoint is only available to users, not API keys"))
+			return
+		}
+		c.Next()
+	}
+}
+
 // RequirePlatformAdmin allows only platform-scoped super-admin tokens.
 func RequirePlatformAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {

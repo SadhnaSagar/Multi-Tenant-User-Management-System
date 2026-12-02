@@ -40,6 +40,7 @@ func (f *fakeRepo) AddRolePermissions(_ context.Context, a dbgen.AddRolePermissi
 	f.permsSet = a.Codes
 	return nil
 }
+func (f *fakeRepo) BumpRoleVersion(context.Context, dbgen.BumpRoleVersionParams) error { return nil }
 func (f *fakeRepo) CountRoleUsers(context.Context, dbgen.CountRoleUsersParams) (int32, error) {
 	return 0, nil
 }
@@ -93,10 +94,10 @@ func codeOf(err error) string {
 }
 
 func TestSetPermissions_BlocksEscalation(t *testing.T) {
-	r := &fakeRepo{role: dbgen.Role{ID: uuid.New()}, rolePerms: []string{"user:read"}}
+	r := &fakeRepo{role: dbgen.Role{ID: uuid.New(), Version: 1}, rolePerms: []string{"user:read"}}
 	svc, inv := newSvc(r)
 	p := principal("role:update", "user:read") // does not hold user:delete
-	_, err := svc.SetPermissions(context.Background(), p, r.role.ID, []string{"user:read", "user:delete"})
+	_, err := svc.SetPermissions(context.Background(), p, r.role.ID, []string{"user:read", "user:delete"}, "")
 	if codeOf(err) != apperr.CodePrivilegeEscalation {
 		t.Fatalf("expected PRIVILEGE_ESCALATION, got %v", err)
 	}
@@ -106,10 +107,10 @@ func TestSetPermissions_BlocksEscalation(t *testing.T) {
 }
 
 func TestSetPermissions_AppliesDiffAuditsAndInvalidates(t *testing.T) {
-	r := &fakeRepo{role: dbgen.Role{ID: uuid.New()}, rolePerms: []string{"user:read"}}
+	r := &fakeRepo{role: dbgen.Role{ID: uuid.New(), Version: 1}, rolePerms: []string{"user:read"}}
 	svc, inv := newSvc(r)
 	p := principal("role:update", "user:read", "user:create")
-	if _, err := svc.SetPermissions(context.Background(), p, r.role.ID, []string{"user:create"}); err != nil {
+	if _, err := svc.SetPermissions(context.Background(), p, r.role.ID, []string{"user:create"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.permsSet) != 1 || r.permsSet[0] != "user:create" || r.auditWrites != 1 || inv.n != 1 {
@@ -117,12 +118,16 @@ func TestSetPermissions_AppliesDiffAuditsAndInvalidates(t *testing.T) {
 	}
 }
 
-func TestSetPermissions_OwnerRoleProtected(t *testing.T) {
-	r := &fakeRepo{role: dbgen.Role{ID: uuid.New(), IsOwner: true}}
+func TestSetPermissions_OwnerRoleProtectedAndVersionCheck(t *testing.T) {
+	r := &fakeRepo{role: dbgen.Role{ID: uuid.New(), IsOwner: true, Version: 1}}
 	svc, _ := newSvc(r)
 	p := principal("role:update")
-	if _, err := svc.SetPermissions(context.Background(), p, r.role.ID, nil); codeOf(err) != apperr.CodeOwnerRoleProtected {
+	if _, err := svc.SetPermissions(context.Background(), p, r.role.ID, nil, ""); codeOf(err) != apperr.CodeOwnerRoleProtected {
 		t.Fatalf("expected OWNER_ROLE_PROTECTED, got %v", err)
+	}
+	r.role.IsOwner = false
+	if _, err := svc.SetPermissions(context.Background(), p, r.role.ID, nil, "v99"); codeOf(err) != apperr.CodeVersionMismatch {
+		t.Fatalf("expected VERSION_MISMATCH, got %v", err)
 	}
 }
 

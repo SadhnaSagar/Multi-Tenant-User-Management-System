@@ -1,6 +1,10 @@
 # One-command local environment:  docker compose up -d --build
 #
 #   API + Swagger   http://localhost:8080/swagger/index.html
+#   Admin web UI    http://localhost:3000
+#   Mailpit inbox   http://localhost:8025   (invitation / reset e-mails)
+#   Grafana         http://localhost:3001   (admin / admin)
+#   Prometheus      http://localhost:9090
 #
 # Values below are development defaults; override them in a .env file.
 
@@ -10,8 +14,12 @@ x-api-env: &api-env
   DATABASE_URL: postgres://app:app@postgres:5432/usermgmt?sslmode=disable
   REDIS_ADDR: redis:6379
   JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789abcdef}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
   BCRYPT_COST: ${BCRYPT_COST:-12}
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
   LOGIN_RATE_LIMIT_PER_MIN: ${LOGIN_RATE_LIMIT_PER_MIN:-20}
   API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-1200}
   SEED_PLATFORM_ADMIN_EMAIL: ${SEED_PLATFORM_ADMIN_EMAIL:-admin@platform.local}
@@ -47,6 +55,11 @@ services:
       retries: 20
     restart: unless-stopped
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025", "1025:1025"]
+    restart: unless-stopped
+
   # Applies database migrations, then exits.
   migrate:
     build: .
@@ -74,6 +87,41 @@ services:
     depends_on:
       seed: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      mailpit: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        # The browser calls the API directly, so this is the host-visible URL.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8080}
+    image: usermgmt-web:local
+    ports: ["3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes: ["./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/api.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3001:3000"]
+    depends_on: [prometheus]
     restart: unless-stopped
 
 volumes:

@@ -6,7 +6,7 @@
 //
 // @title                       Multi-Tenant User Management API
 // @version                     1.0
-// @description                 Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions) and audit logs.
+// @description                 Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions), 2FA, invitations, API keys and audit logs.
 // @description                 Tenant isolation: the organization is always taken from the token; resources of other organizations return 404.
 // @description                 Errors use one envelope: {"error": {"code", "message", "details", "request_id"}}. 401 = not authenticated, 403 = authenticated but not allowed.
 // @contact.name                Sadhna Sagar
@@ -16,6 +16,10 @@
 // @in                          header
 // @name                        Authorization
 // @description                 "Bearer <access_token>" from /auth/login
+// @securityDefinitions.apikey  ApiKeyAuth
+// @in                          header
+// @name                        X-API-Key
+// @description                 Organization API key (umk_...)
 package main
 
 import (
@@ -34,6 +38,7 @@ import (
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/cache"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/database"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/logger"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/mailer"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/seed"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/migrations"
 )
@@ -129,7 +134,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer func() { _ = rdb.Close() }()
 
-	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Logger: log})
+	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Mailer: mailer.NewSMTP(cfg.Mail, log), Logger: log})
 	if err != nil {
 		return err
 	}

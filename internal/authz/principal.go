@@ -13,24 +13,35 @@ import (
 
 // Permission codes (resource:action). Must match migration 000002.
 const (
-	TenantRead     = "tenant:read"
-	TenantUpdate   = "tenant:update"
-	UserCreate     = "user:create"
-	UserRead       = "user:read"
-	UserUpdate     = "user:update"
-	UserDelete     = "user:delete"
-	RoleCreate     = "role:create"
-	RoleRead       = "role:read"
-	RoleUpdate     = "role:update"
-	RoleDelete     = "role:delete"
-	RoleAssign     = "role:assign"
-	PermissionRead = "permission:read"
-	AuditRead      = "audit:read"
+	TenantRead       = "tenant:read"
+	TenantUpdate     = "tenant:update"
+	UserCreate       = "user:create"
+	UserRead         = "user:read"
+	UserUpdate       = "user:update"
+	UserDelete       = "user:delete"
+	RoleCreate       = "role:create"
+	RoleRead         = "role:read"
+	RoleUpdate       = "role:update"
+	RoleDelete       = "role:delete"
+	RoleAssign       = "role:assign"
+	PermissionRead   = "permission:read"
+	InvitationCreate = "invitation:create"
+	InvitationRead   = "invitation:read"
+	InvitationDelete = "invitation:delete"
+	SessionRead      = "session:read"
+	SessionDelete    = "session:delete"
+	APIKeyCreate     = "apikey:create"
+	APIKeyRead       = "apikey:read"
+	APIKeyDelete     = "apikey:delete"
+	AuditRead        = "audit:read"
 )
 
 type ActorType string
 
-const ActorUser ActorType = "user"
+const (
+	ActorUser   ActorType = "user"
+	ActorAPIKey ActorType = "api_key"
+)
 
 type Scope string
 
@@ -40,23 +51,32 @@ const (
 )
 
 // Principal is the authenticated caller. TenantID always comes from the
-// verified token, never from the request, which is the foundation of tenant
-// isolation.
+// verified token/API key, never from the request, which is the foundation
+// of tenant isolation.
 type Principal struct {
 	Type            ActorType
-	UserID          uuid.UUID
+	UserID          uuid.UUID // zero for API keys
+	APIKeyID        uuid.UUID // zero for users
 	Email           string
 	TenantID        uuid.UUID // zero for platform scope
 	SessionID       uuid.UUID
 	Scope           Scope
 	IsPlatformAdmin bool
+	MFASetupPending bool // tenant requires MFA and the user has not enrolled yet
 	Permissions     PermissionSet
 }
 
 func (p Principal) Has(code string) bool { return p.Permissions.Has(code) }
 
 // ActorID returns the id recorded as "actor" in audit logs.
-func (p Principal) ActorID() uuid.UUID { return p.UserID }
+func (p Principal) ActorID() uuid.UUID {
+	if p.Type == ActorAPIKey {
+		return p.APIKeyID
+	}
+	return p.UserID
+}
+
+func (p Principal) IsUser() bool { return p.Type == ActorUser }
 
 // PermissionSet is an immutable set of permission codes.
 type PermissionSet map[string]struct{}

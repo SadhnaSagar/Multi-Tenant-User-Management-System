@@ -17,28 +17,48 @@ import (
 
 // Audit actions. Naming: <resource>.<event>.
 const (
-	ActionLoginSucceeded = "auth.login.succeeded"
-	ActionLoginFailed    = "auth.login.failed"
-	ActionLogout         = "auth.logout"
-	ActionTenantSwitched = "auth.tenant_switched"
-	ActionRefreshReuse   = "auth.refresh_token.reuse_detected"
+	ActionLoginSucceeded       = "auth.login.succeeded"
+	ActionLoginFailed          = "auth.login.failed"
+	ActionAccountLocked        = "auth.account.locked"
+	ActionMFAFailed            = "auth.mfa.failed"
+	ActionLogout               = "auth.logout"
+	ActionTenantSwitched       = "auth.tenant_switched"
+	ActionRefreshReuse         = "auth.refresh_token.reuse_detected"
+	ActionSessionRevoked       = "auth.session.revoked"
+	ActionPasswordResetRequest = "auth.password_reset.requested"
+	ActionPasswordResetDone    = "auth.password_reset.completed"
 
 	ActionUserCreated         = "user.created"
 	ActionUserUpdated         = "user.updated"
 	ActionUserDeleted         = "user.deleted"
 	ActionUserPasswordChanged = "user.password_changed"
+	ActionUserMFAEnabled      = "user.mfa_enabled"
+	ActionUserMFADisabled     = "user.mfa_disabled"
+	ActionUserSessionsRevoked = "user.sessions_revoked"
+	ActionUserUnlocked        = "user.unlocked"
 	ActionUserGlobalDeleted   = "user.global_deleted"
 
 	ActionRoleCreated            = "role.created"
 	ActionRoleUpdated            = "role.updated"
 	ActionRoleDeleted            = "role.deleted"
+	ActionRoleCloned             = "role.cloned"
 	ActionRolePermissionsChanged = "role.permissions_changed"
 	ActionRoleAssignmentChanged  = "role.assignment_changed"
 
-	ActionTenantCreated   = "tenant.created"
-	ActionTenantUpdated   = "tenant.updated"
-	ActionTenantSuspended = "tenant.suspended"
-	ActionTenantActivated = "tenant.activated"
+	ActionTenantCreated         = "tenant.created"
+	ActionTenantUpdated         = "tenant.updated"
+	ActionTenantSuspended       = "tenant.suspended"
+	ActionTenantActivated       = "tenant.activated"
+	ActionTenantSettingsUpdated = "tenant.settings_updated"
+
+	ActionInvitationCreated  = "invitation.created"
+	ActionInvitationResent   = "invitation.resent"
+	ActionInvitationRevoked  = "invitation.revoked"
+	ActionInvitationAccepted = "invitation.accepted"
+	ActionInvitationImport   = "invitation.bulk_import"
+
+	ActionAPIKeyCreated = "apikey.created"
+	ActionAPIKeyRevoked = "apikey.revoked"
 )
 
 // Entry describes one auditable event.

@@ -9,7 +9,7 @@ SWAG_FLAGS := -g cmd/api/main.go -o docs/swagger --parseInternal --parseDependen
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed -e 's/## //' | column -t -s ':'
 
-## up: start the full stack (API, Postgres, Redis)
+## up: start the full stack (API, web UI, Postgres, Redis, Mailpit, Prometheus, Grafana)
 up:
 	docker compose up -d --build
 
@@ -25,9 +25,9 @@ reset:
 logs:
 	docker compose logs -f api
 
-## deps: start only Postgres and Redis (for running the API locally)
+## deps: start only Postgres, Redis and Mailpit (for running the API locally)
 deps:
-	docker compose up -d postgres redis
+	docker compose up -d postgres redis mailpit
 
 ## run: run the API locally (needs `make deps` and a .env file)
 run:
@@ -75,5 +75,8 @@ sqlc:
 swagger:
 	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init $(SWAG_FLAGS)
 
+## loadtest: run the k6 load test against a running stack
+loadtest:
+	docker run --rm -i --network host -v $(PWD)/tests/load:/scripts grafana/k6 run /scripts/load.js
 
-.PHONY: help up down reset logs deps run migrate-up migrate-down seed build test test-integration cover lint sqlc swagger
+.PHONY: help up down reset logs deps run migrate-up migrate-down seed build test test-integration cover lint sqlc swagger loadtest

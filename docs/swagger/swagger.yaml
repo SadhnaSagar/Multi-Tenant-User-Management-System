@@ -1,5 +1,31 @@
 basePath: /api/v1
 definitions:
+  AcceptRequest:
+    properties:
+      full_name:
+        example: New Hire
+        maxLength: 200
+        type: string
+      password:
+        example: Str0ng!Passw0rd
+        maxLength: 128
+        type: string
+      token:
+        maxLength: 200
+        type: string
+    required:
+    - token
+    type: object
+  AcceptResult:
+    properties:
+      email:
+        type: string
+      new_account:
+        type: boolean
+      tenant_code:
+        example: neosofttech
+        type: string
+    type: object
   AccountDTO:
     properties:
       created_at:
@@ -14,12 +40,18 @@ definitions:
         type: boolean
       last_login_at:
         type: string
+      locked_until:
+        type: string
       memberships:
         items:
           $ref: '#/definitions/MembershipInfo'
         type: array
+      mfa_enabled:
+        type: boolean
       status:
         example: active
+        type: string
+      version:
         type: string
     type: object
   ActorDTO:
@@ -44,6 +76,82 @@ definitions:
     required:
     - current_password
     - new_password
+    type: object
+  CheckRequest:
+    properties:
+      permissions:
+        example:
+        - user:create
+        - user:delete
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+    required:
+    - permissions
+    type: object
+  CheckResponse:
+    properties:
+      allowed:
+        type: boolean
+      results:
+        additionalProperties:
+          type: boolean
+        type: object
+    type: object
+  CloneRoleRequest:
+    properties:
+      name:
+        example: Manager (copy)
+        maxLength: 100
+        minLength: 2
+        type: string
+    required:
+    - name
+    type: object
+  CreateAPIKeyRequest:
+    properties:
+      expires_in_days:
+        example: 90
+        maximum: 730
+        minimum: 1
+        type: integer
+      name:
+        example: CRM sync
+        maxLength: 100
+        minLength: 2
+        type: string
+      permissions:
+        example:
+        - user:read
+        - user:create
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+    required:
+    - name
+    - permissions
+    type: object
+  CreateInvitationRequest:
+    properties:
+      email:
+        example: new.hire@example.com
+        maxLength: 320
+        type: string
+      full_name:
+        example: New Hire
+        maxLength: 200
+        type: string
+      role_ids:
+        items:
+          type: string
+        maxItems: 50
+        type: array
+    required:
+    - email
     type: object
   CreateResult:
     properties:
@@ -121,6 +229,41 @@ definitions:
     required:
     - email
     - full_name
+    - password
+    type: object
+  CreatedKeyDTO:
+    properties:
+      api_key:
+        example: umk_3fA9xQ2b_Zk1...secret
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        example: CRM sync
+        type: string
+      permissions:
+        example:
+        - user:read
+        - user:create
+        items:
+          type: string
+        type: array
+      prefix:
+        example: umk_3fA9xQ2b
+        type: string
+      revoked_at:
+        type: string
+      status:
+        example: active
+        type: string
     type: object
   CursorResponse-internal_audit_LogDTO:
     properties:
@@ -131,6 +274,18 @@ definitions:
       next_cursor:
         example: "10342"
         type: string
+    type: object
+  DailyLogins:
+    properties:
+      day:
+        example: "2026-11-30"
+        type: string
+      failed:
+        example: 3
+        type: integer
+      succeeded:
+        example: 42
+        type: integer
     type: object
   DataResponse-AccountDTO:
     properties:
@@ -146,6 +301,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/TenantDTO'
+    type: object
+  DataResponse-TokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/TokenResponse'
     type: object
   DataResponse-UserDTO:
     properties:
@@ -164,6 +324,13 @@ definitions:
           $ref: '#/definitions/RoleDTO'
         type: array
     type: object
+  DataResponse-array_internal_auth_SessionDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/SessionDTO'
+        type: array
+    type: object
   DataResponse-array_internal_role_PermissionDTO:
     properties:
       data:
@@ -171,15 +338,67 @@ definitions:
           $ref: '#/definitions/PermissionDTO'
         type: array
     type: object
+  DataResponse-array_string:
+    properties:
+      data:
+        items:
+          type: string
+        type: array
+    type: object
+  DataResponse-internal_apikey_CreatedKeyDTO:
+    properties:
+      data:
+        $ref: '#/definitions/CreatedKeyDTO'
+    type: object
+  DataResponse-internal_auth_CheckResponse:
+    properties:
+      data:
+        $ref: '#/definitions/CheckResponse'
+    type: object
+  DataResponse-internal_auth_LoginResponse:
+    properties:
+      data:
+        $ref: '#/definitions/LoginResponse'
+    type: object
+  DataResponse-internal_auth_MFAEnableResponse:
+    properties:
+      data:
+        $ref: '#/definitions/MFAEnableResponse'
+    type: object
+  DataResponse-internal_auth_MFASetupResponse:
+    properties:
+      data:
+        $ref: '#/definitions/MFASetupResponse'
+    type: object
   DataResponse-internal_auth_MeResponse:
     properties:
       data:
         $ref: '#/definitions/MeResponse'
     type: object
-  DataResponse-internal_auth_TokenResponse:
+  DataResponse-internal_auth_RevokedCount:
     properties:
       data:
-        $ref: '#/definitions/TokenResponse'
+        $ref: '#/definitions/RevokedCount'
+    type: object
+  DataResponse-internal_invitation_AcceptResult:
+    properties:
+      data:
+        $ref: '#/definitions/AcceptResult'
+    type: object
+  DataResponse-internal_invitation_ImportReport:
+    properties:
+      data:
+        $ref: '#/definitions/ImportReport'
+    type: object
+  DataResponse-internal_invitation_InvitationDTO:
+    properties:
+      data:
+        $ref: '#/definitions/InvitationDTO'
+    type: object
+  DataResponse-internal_invitation_PreviewDTO:
+    properties:
+      data:
+        $ref: '#/definitions/PreviewDTO'
     type: object
   DataResponse-internal_role_Matrix:
     properties:
@@ -190,6 +409,24 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/CreateResult'
+    type: object
+  DataResponse-internal_tenant_Stats:
+    properties:
+      data:
+        $ref: '#/definitions/Stats'
+    type: object
+  DisableMFARequest:
+    properties:
+      code:
+        maxLength: 12
+        minLength: 6
+        type: string
+      password:
+        maxLength: 128
+        type: string
+    required:
+    - code
+    - password
     type: object
   ErrorBody:
     properties:
@@ -207,6 +444,118 @@ definitions:
         type: string
       request_id:
         example: 6f1c2a9e-...
+        type: string
+    type: object
+  ForgotPasswordRequest:
+    properties:
+      email:
+        example: owner@neosofttech.test
+        maxLength: 320
+        type: string
+    required:
+    - email
+    type: object
+  ImportReport:
+    properties:
+      failed:
+        example: 1
+        type: integer
+      invited:
+        example: 22
+        type: integer
+      rows:
+        items:
+          $ref: '#/definitions/ImportRow'
+        type: array
+      skipped:
+        example: 2
+        type: integer
+      total:
+        example: 25
+        type: integer
+    type: object
+  ImportRow:
+    properties:
+      email:
+        example: ravi@example.com
+        type: string
+      error:
+        example: 'unknown role: Sales'
+        type: string
+      line:
+        example: 3
+        type: integer
+      status:
+        description: invited | skipped | failed
+        example: invited
+        type: string
+    type: object
+  InvitationDTO:
+    properties:
+      accepted_at:
+        type: string
+      created_at:
+        type: string
+      email:
+        example: new.hire@example.com
+        type: string
+      email_sent:
+        type: boolean
+      expires_at:
+        type: string
+      full_name:
+        example: New Hire
+        type: string
+      id:
+        type: string
+      invited_by:
+        type: string
+      revoked_at:
+        type: string
+      roles:
+        items:
+          $ref: '#/definitions/InvitationRole'
+        type: array
+      status:
+        example: pending
+        type: string
+    type: object
+  InvitationRole:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  KeyDTO:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        example: CRM sync
+        type: string
+      permissions:
+        example:
+        - user:read
+        - user:create
+        items:
+          type: string
+        type: array
+      prefix:
+        example: umk_3fA9xQ2b
+        type: string
+      revoked_at:
+        type: string
+      status:
+        example: active
         type: string
     type: object
   LogDTO:
@@ -253,6 +602,80 @@ definitions:
     - email
     - password
     type: object
+  LoginResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        example: 900
+        type: integer
+      mfa_required:
+        type: boolean
+      mfa_setup_required:
+        type: boolean
+      mfa_token:
+        type: string
+      refresh_expires_in:
+        example: 604800
+        type: integer
+      refresh_token:
+        type: string
+      scope:
+        example: tenant
+        type: string
+      tenant:
+        $ref: '#/definitions/TenantSummary'
+      token_type:
+        example: Bearer
+        type: string
+      user:
+        $ref: '#/definitions/UserSummary'
+    type: object
+  MFACodeRequest:
+    properties:
+      code:
+        example: "123456"
+        maxLength: 12
+        minLength: 6
+        type: string
+    required:
+    - code
+    type: object
+  MFAEnableResponse:
+    properties:
+      backup_codes:
+        example:
+        - k7f3-9xqp
+        - 2mzt-c8wh
+        items:
+          type: string
+        type: array
+    type: object
+  MFALoginRequest:
+    properties:
+      code:
+        example: "123456"
+        maxLength: 12
+        minLength: 6
+        type: string
+      mfa_token:
+        type: string
+    required:
+    - code
+    - mfa_token
+    type: object
+  MFASetupResponse:
+    properties:
+      otpauth_url:
+        example: otpauth://totp/UserManagement:owner@neosofttech.test?...
+        type: string
+      qr_code_png:
+        example: data:image/png;base64,iVBORw0...
+        type: string
+      secret:
+        example: JBSWY3DPEHPK3PXP
+        type: string
+    type: object
   Matrix:
     properties:
       resources:
@@ -283,6 +706,8 @@ definitions:
         items:
           $ref: '#/definitions/MembershipSummary'
         type: array
+      mfa_setup_required:
+        type: boolean
       permissions:
         items:
           type: string
@@ -327,6 +752,12 @@ definitions:
         example: active
         type: string
     type: object
+  MessageResponse:
+    properties:
+      message:
+        example: ok
+        type: string
+    type: object
   OwnerRequest:
     properties:
       email:
@@ -338,11 +769,29 @@ definitions:
         maxLength: 200
         type: string
       password:
-        example: Passw0rd!
+        example: ""
         maxLength: 128
         type: string
     required:
     - email
+    type: object
+  PageResponse-InvitationDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/InvitationDTO'
+        type: array
+      pagination:
+        $ref: '#/definitions/Pagination'
+    type: object
+  PageResponse-KeyDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/KeyDTO'
+        type: array
+      pagination:
+        $ref: '#/definitions/Pagination'
     type: object
   PageResponse-TenantDTO:
     properties:
@@ -433,6 +882,23 @@ definitions:
         - disabled
         type: string
     type: object
+  PreviewDTO:
+    properties:
+      account_exists:
+        type: boolean
+      email:
+        type: string
+      expires_at:
+        type: string
+      full_name:
+        type: string
+      tenant_code:
+        example: neosofttech
+        type: string
+      tenant_name:
+        example: NeoSoft Technologies
+        type: string
+    type: object
   RefreshRequest:
     properties:
       refresh_token:
@@ -440,6 +906,19 @@ definitions:
         type: string
     required:
     - refresh_token
+    type: object
+  ResetPasswordRequest:
+    properties:
+      new_password:
+        example: N3w-Passw0rd!
+        maxLength: 128
+        type: string
+      token:
+        maxLength: 200
+        type: string
+    required:
+    - new_password
+    - token
     type: object
   ResourceGroup:
     properties:
@@ -450,6 +929,12 @@ definitions:
       resource:
         example: user
         type: string
+    type: object
+  RevokedCount:
+    properties:
+      revoked:
+        example: 3
+        type: integer
     type: object
   RoleDTO:
     properties:
@@ -478,6 +963,9 @@ definitions:
       user_count:
         example: 4
         type: integer
+      version:
+        example: 3
+        type: integer
     type: object
   RoleSummary:
     properties:
@@ -486,6 +974,29 @@ definitions:
       is_owner:
         type: boolean
       name:
+        type: string
+    type: object
+  SessionDTO:
+    properties:
+      created_at:
+        type: string
+      current:
+        type: boolean
+      expires_at:
+        type: string
+      id:
+        type: string
+      ip_address:
+        example: 203.0.113.7
+        type: string
+      last_used_at:
+        type: string
+      mfa_verified:
+        type: boolean
+      tenant:
+        $ref: '#/definitions/TenantSummary'
+      user_agent:
+        example: Mozilla/5.0 ...
         type: string
     type: object
   SetPasswordRequest:
@@ -514,6 +1025,64 @@ definitions:
           type: string
         maxItems: 50
         type: array
+    type: object
+  Settings:
+    properties:
+      password_min_length:
+        example: 10
+        type: integer
+      password_require_lower:
+        example: true
+        type: boolean
+      password_require_number:
+        example: true
+        type: boolean
+      password_require_symbol:
+        example: false
+        type: boolean
+      password_require_upper:
+        example: true
+        type: boolean
+      require_mfa:
+        example: false
+        type: boolean
+    type: object
+  Stats:
+    properties:
+      active_api_keys:
+        example: 2
+        type: integer
+      active_sessions:
+        example: 31
+        type: integer
+      logins_last_30_days:
+        items:
+          $ref: '#/definitions/DailyLogins'
+        type: array
+      pending_invitations:
+        example: 4
+        type: integer
+      roles:
+        example: 6
+        type: integer
+      users:
+        properties:
+          active:
+            example: 52
+            type: integer
+          disabled:
+            example: 5
+            type: integer
+          locked:
+            example: 1
+            type: integer
+          mfa_enabled:
+            example: 20
+            type: integer
+          total:
+            example: 57
+            type: integer
+        type: object
     type: object
   StatusRequest:
     properties:
@@ -556,11 +1125,16 @@ definitions:
       name:
         example: NeoSoft Technologies
         type: string
+      settings:
+        $ref: '#/definitions/Settings'
       status:
         example: active
         type: string
       updated_at:
         type: string
+      version:
+        example: 2
+        type: integer
     type: object
   TenantSummary:
     properties:
@@ -580,6 +1154,8 @@ definitions:
       expires_in:
         example: 900
         type: integer
+      mfa_setup_required:
+        type: boolean
       refresh_expires_in:
         example: 604800
         type: integer
@@ -624,8 +1200,23 @@ definitions:
         maxLength: 200
         minLength: 2
         type: string
-    required:
-    - name
+      password_min_length:
+        example: 12
+        maximum: 128
+        minimum: 8
+        type: integer
+      password_require_lower:
+        type: boolean
+      password_require_number:
+        type: boolean
+      password_require_symbol:
+        example: true
+        type: boolean
+      password_require_upper:
+        type: boolean
+      require_mfa:
+        example: true
+        type: boolean
     type: object
   UpdateUserRequest:
     properties:
@@ -655,6 +1246,10 @@ definitions:
         type: string
       last_login_at:
         type: string
+      locked:
+        type: boolean
+      mfa_enabled:
+        type: boolean
       roles:
         items:
           $ref: '#/definitions/UserRole'
@@ -663,6 +1258,9 @@ definitions:
         example: active
         type: string
       updated_at:
+        type: string
+      version:
+        example: v3.1
         type: string
     type: object
   UserRole:
@@ -687,12 +1285,14 @@ definitions:
         type: string
       is_platform_admin:
         type: boolean
+      mfa_enabled:
+        type: boolean
     type: object
 info:
   contact:
     name: Sadhna Sagar
   description: |-
-    Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions) and audit logs.
+    Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions), 2FA, invitations, API keys and audit logs.
     Tenant isolation: the organization is always taken from the token; resources of other organizations return 404.
     Errors use one envelope: {"error": {"code", "message", "details", "request_id"}}. 401 = not authenticated, 403 = authenticated but not allowed.
   license:
@@ -700,6 +1300,83 @@ info:
   title: Multi-Tenant User Management API
   version: "1.0"
 paths:
+  /api-keys:
+    get:
+      parameters:
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PageResponse-KeyDTO'
+      security:
+      - BearerAuth: []
+      summary: List API keys
+      tags:
+      - API keys
+    post:
+      consumes:
+      - application/json
+      description: 'The secret is returned ONCE. Use it as header "X-API-Key: <key>"
+        (or "Authorization: ApiKey <key>"). You can only grant permissions you hold.
+        API keys cannot manage API keys or call /me endpoints.'
+      parameters:
+      - description: Makes retries safe
+        in: header
+        name: Idempotency-Key
+        type: string
+      - description: Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateAPIKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/DataResponse-internal_apikey_CreatedKeyDTO'
+        "403":
+          description: PRIVILEGE_ESCALATION
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Create an API key
+      tags:
+      - API keys
+  /api-keys/{id}:
+    delete:
+      description: Takes effect immediately.
+      parameters:
+      - description: API key id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Revoke an API key
+      tags:
+      - API keys
   /audit-logs:
     get:
       description: Newest first, cursor-paginated (pass next_cursor as cursor). Filters
@@ -754,16 +1431,104 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: List audit logs
       tags:
       - Audit logs
+  /audit-logs/export:
+    get:
+      description: Streams all matching entries (max 100k rows) as CSV.
+      parameters:
+      - description: Exact action
+        in: query
+        name: action
+        type: string
+      - description: From (RFC3339)
+        in: query
+        name: from
+        type: string
+      - description: To (RFC3339)
+        in: query
+        name: to
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV file
+          schema:
+            type: string
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Export audit logs as CSV
+      tags:
+      - Audit logs
+  /auth/invitations/{token}:
+    get:
+      description: Used by the accept page to show the organization and whether the
+        person already has an account.
+      parameters:
+      - description: Token from the e-mail link
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_invitation_PreviewDTO'
+        "400":
+          description: invalid/expired
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      summary: Look up an invitation by token (public)
+      tags:
+      - Invitations
+  /auth/invitations/accept:
+    post:
+      consumes:
+      - application/json
+      description: New people must provide full_name and password (organization policy
+        applies). Existing account holders just accept; they then log in with their
+        existing password.
+      parameters:
+      - description: Acceptance
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/AcceptRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_invitation_AcceptResult'
+        "400":
+          description: invalid/expired link or WEAK_PASSWORD
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      summary: Accept an invitation (public)
+      tags:
+      - Invitations
   /auth/login:
     post:
       consumes:
       - application/json
       description: Email + password + organization code. Returns an access token (JWT,
         15 min) and a rotating refresh token (7 days), both scoped to ONE organization.
-        Platform super-admins omit tenant_code to get a platform-scoped token.
+        Platform super-admins omit tenant_code to get a platform-scoped token. If
+        the user has 2FA enabled, the response contains mfa_required=true and an mfa_token
+        to exchange at /auth/login/mfa.
       parameters:
       - description: Credentials
         in: body
@@ -777,7 +1542,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-internal_auth_LoginResponse'
         "400":
           description: Bad Request
           schema:
@@ -786,11 +1551,46 @@ paths:
           description: INVALID_CREDENTIALS or TENANT_SUSPENDED
           schema:
             $ref: '#/definitions/ErrorBody'
+        "423":
+          description: ACCOUNT_LOCKED
+          schema:
+            $ref: '#/definitions/ErrorBody'
         "429":
           description: RATE_LIMITED
           schema:
             $ref: '#/definitions/ErrorBody'
       summary: Log in
+      tags:
+      - Auth
+  /auth/login/mfa:
+    post:
+      consumes:
+      - application/json
+      description: Exchange the mfa_token from /auth/login plus a 6-digit authenticator
+        code (or a backup code) for tokens.
+      parameters:
+      - description: MFA challenge
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MFALoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-TokenResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorBody'
+        "423":
+          description: Locked
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      summary: Complete login with a 2FA code
       tags:
       - Auth
   /auth/logout:
@@ -807,6 +1607,59 @@ paths:
       security:
       - BearerAuth: []
       summary: Log out (revoke current session)
+      tags:
+      - Auth
+  /auth/password/forgot:
+    post:
+      consumes:
+      - application/json
+      description: Always returns 202 (does not reveal whether the e-mail exists).
+        The link is valid for 30 minutes and works once.
+      parameters:
+      - description: E-mail
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ForgotPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/MessageResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      summary: Request a password reset e-mail
+      tags:
+      - Auth
+  /auth/password/reset:
+    post:
+      consumes:
+      - application/json
+      description: Sets a new password, unlocks the account and signs out every session.
+      parameters:
+      - description: Token + new password
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/ResetPasswordRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/MessageResponse'
+        "400":
+          description: invalid/expired token or WEAK_PASSWORD
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      summary: Reset password with an e-mailed token
       tags:
       - Auth
   /auth/refresh:
@@ -828,7 +1681,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-TokenResponse'
         "401":
           description: Unauthorized
           schema:
@@ -855,7 +1708,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-TokenResponse'
         "404":
           description: not a member (indistinguishable from not existing)
           schema:
@@ -865,6 +1718,154 @@ paths:
       summary: Switch organization
       tags:
       - Auth
+  /authz/check:
+    post:
+      consumes:
+      - application/json
+      description: Returns, for each requested permission, whether the caller holds
+        it; allowed is true only if all are held.
+      parameters:
+      - description: Permissions to check
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CheckRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_auth_CheckResponse'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Check permissions
+      tags:
+      - Me
+  /invitations:
+    get:
+      parameters:
+      - description: pending | accepted | revoked | expired
+        in: query
+        name: status
+        type: string
+      - description: E-mail contains
+        in: query
+        name: search
+        type: string
+      - description: Page
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PageResponse-InvitationDTO'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: List invitations
+      tags:
+      - Invitations
+    post:
+      consumes:
+      - application/json
+      description: Sends an e-mail with a one-time link (valid 7 days). Works for
+        brand-new people and for people who already have an account in another organization.
+        Roles are assigned when the invitation is accepted.
+      parameters:
+      - description: Makes retries safe
+        in: header
+        name: Idempotency-Key
+        type: string
+      - description: Invitation
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateInvitationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/DataResponse-internal_invitation_InvitationDTO'
+        "403":
+          description: FORBIDDEN or PRIVILEGE_ESCALATION
+          schema:
+            $ref: '#/definitions/ErrorBody'
+        "409":
+          description: ALREADY_MEMBER or INVITATION_EXISTS
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Invite a person
+      tags:
+      - Invitations
+  /invitations/{id}:
+    delete:
+      parameters:
+      - description: Invitation id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Revoke an invitation
+      tags:
+      - Invitations
+  /invitations/{id}/resend:
+    post:
+      description: Issues a new link (the previous one stops working) and resets the
+        expiry.
+      parameters:
+      - description: Invitation id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_invitation_InvitationDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Resend an invitation
+      tags:
+      - Invitations
   /me:
     get:
       description: Profile, current organization, roles, effective permissions and
@@ -907,11 +1908,86 @@ paths:
       summary: Update own profile
       tags:
       - Me
+  /me/mfa/disable:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Password + code
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/DisableMFARequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: an organization enforces 2FA
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Disable 2FA
+      tags:
+      - Me
+  /me/mfa/enable:
+    post:
+      consumes:
+      - application/json
+      description: Verifies a code from the authenticator and enables 2FA. Returns
+        10 one-time backup codes (shown only once). Refresh your token afterwards
+        if your organization required enrolment.
+      parameters:
+      - description: Authenticator code
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/MFACodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_auth_MFAEnableResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Confirm 2FA enrolment
+      tags:
+      - Me
+  /me/mfa/setup:
+    post:
+      description: Returns a TOTP secret, otpauth:// URL and a QR code (PNG data URL)
+        for Google Authenticator & co.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_auth_MFASetupResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Start 2FA enrolment
+      tags:
+      - Me
   /me/password:
     put:
       consumes:
       - application/json
-      description: At least 8 characters with upper- and lowercase letters and a number.
+      description: The strictest password policy among the user's organizations applies.
         All other sessions are signed out.
       parameters:
       - description: Passwords
@@ -938,6 +2014,73 @@ paths:
       summary: Change own password
       tags:
       - Me
+  /me/permissions:
+    get:
+      description: Lets a frontend show/hide actions without hard-coding roles.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-array_string'
+      security:
+      - BearerAuth: []
+      summary: My effective permissions
+      tags:
+      - Me
+  /me/sessions:
+    delete:
+      parameters:
+      - description: Keep the current session signed in
+        in: query
+        name: keep_current
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_auth_RevokedCount'
+      security:
+      - BearerAuth: []
+      summary: Log out everywhere
+      tags:
+      - Me
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-array_internal_auth_SessionDTO'
+      security:
+      - BearerAuth: []
+      summary: My active sessions (devices)
+      tags:
+      - Me
+  /me/sessions/{id}:
+    delete:
+      parameters:
+      - description: Session id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Sign out one device
+      tags:
+      - Me
   /permissions:
     get:
       description: All permissions (resource:action) that roles can be composed of.
@@ -954,6 +2097,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Permission catalogue
       tags:
       - Permissions
@@ -1030,10 +2174,14 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates the organization, its protected Owner role and the first
-        owner in one transaction. If the owner e-mail already has an account it is
-        added directly; otherwise an account is created with the given password (required).
+      description: 'Creates the organization, its protected Owner role and the first
+        owner in one transaction. Owner: existing account → added directly; otherwise
+        with password → account created; without password → invitation e-mailed.'
       parameters:
+      - description: Makes retries safe
+        in: header
+        name: Idempotency-Key
+        type: string
       - description: Organization
         in: body
         name: body
@@ -1097,6 +2245,10 @@ paths:
         name: id
         required: true
         type: string
+      - description: ETag
+        in: header
+        name: If-Match
+        type: string
       - description: Fields
         in: body
         name: body
@@ -1110,6 +2262,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/DataResponse-TenantDTO'
+        "412":
+          description: VERSION_MISMATCH
+          schema:
+            $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
       summary: Rename an organization (super-admin)
@@ -1232,6 +2388,10 @@ paths:
         name: id
         required: true
         type: string
+      - description: ETag
+        in: header
+        name: If-Match
+        type: string
       - description: Fields
         in: body
         name: body
@@ -1246,7 +2406,7 @@ paths:
           schema:
             $ref: '#/definitions/DataResponse-AccountDTO'
         "409":
-          description: ALREADY_MEMBER
+          description: EMAIL_TAKEN
           schema:
             $ref: '#/definitions/ErrorBody'
       security:
@@ -1283,6 +2443,22 @@ paths:
       summary: Set an account's password (super-admin)
       tags:
       - Platform
+  /platform/users/{id}/unlock:
+    post:
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Unlock an account (super-admin)
+      tags:
+      - Platform
   /roles:
     get:
       parameters:
@@ -1311,6 +2487,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: List roles
       tags:
       - Roles
@@ -1320,6 +2497,10 @@ paths:
       description: You can only include permissions you hold yourself (privilege-escalation
         guard).
       parameters:
+      - description: Makes retries safe
+        in: header
+        name: Idempotency-Key
+        type: string
       - description: Role
         in: body
         name: body
@@ -1347,6 +2528,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Create a role
       tags:
       - Roles
@@ -1373,10 +2555,13 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Delete a role
       tags:
       - Roles
     get:
+      description: Returns an ETag; send it back in If-Match on PATCH/PUT for optimistic
+        locking.
       parameters:
       - description: Role id
         in: path
@@ -1396,6 +2581,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Get a role (with permissions)
       tags:
       - Roles
@@ -1407,6 +2593,10 @@ paths:
         in: path
         name: id
         required: true
+        type: string
+      - description: ETag from GET (optimistic locking)
+        in: header
+        name: If-Match
         type: string
       - description: Fields to change
         in: body
@@ -1429,9 +2619,47 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/ErrorBody'
+        "412":
+          description: VERSION_MISMATCH
+          schema:
+            $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Rename / describe a role
+      tags:
+      - Roles
+  /roles/{id}/clone:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Source role id
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New name
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CloneRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/DataResponse-RoleDTO'
+        "409":
+          description: ROLE_NAME_TAKEN
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Clone a role
       tags:
       - Roles
   /roles/{id}/permissions:
@@ -1446,6 +2674,10 @@ paths:
         in: path
         name: id
         required: true
+        type: string
+      - description: ETag from GET
+        in: header
+        name: If-Match
         type: string
       - description: Full permission list
         in: body
@@ -1468,8 +2700,13 @@ paths:
           description: OWNER_ROLE_PROTECTED
           schema:
             $ref: '#/definitions/ErrorBody'
+        "412":
+          description: VERSION_MISMATCH
+          schema:
+            $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Replace a role's permissions
       tags:
       - Roles
@@ -1486,6 +2723,7 @@ paths:
             $ref: '#/definitions/DataResponse-internal_role_Matrix'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Role x permission matrix
       tags:
       - Roles
@@ -1500,14 +2738,21 @@ paths:
             $ref: '#/definitions/DataResponse-TenantDTO'
       security:
       - BearerAuth: []
-      summary: Current organization
+      - ApiKeyAuth: []
+      summary: Current organization and its settings
       tags:
       - Organization
     patch:
       consumes:
       - application/json
+      description: Password policy and 2FA enforcement. When require_mfa is turned
+        on, members without 2FA must enrol before using the API (403 MFA_SETUP_REQUIRED).
       parameters:
-      - description: New name
+      - description: ETag from GET /tenant
+        in: header
+        name: If-Match
+        type: string
+      - description: Fields to change
         in: body
         name: body
         required: true
@@ -1520,13 +2765,32 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/DataResponse-TenantDTO'
-        "403":
-          description: Forbidden
+        "412":
+          description: VERSION_MISMATCH
           schema:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
-      summary: Rename the current organization
+      - ApiKeyAuth: []
+      summary: Update organization name and security settings
+      tags:
+      - Organization
+  /tenant/stats:
+    get:
+      description: User counts by status, 2FA adoption, locked accounts, active sessions,
+        pending invitations, API keys and daily logins (succeeded/failed) for the
+        last 30 days.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_tenant_Stats'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Organization dashboard statistics
       tags:
       - Organization
   /users:
@@ -1576,16 +2840,21 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: List users of the organization
       tags:
       - Users
     post:
       consumes:
       - application/json
-      description: Adds a person to this organization. A new account is created with
-        the given password; if an account already exists for the e-mail (e.g. in another
-        organization), that person is added as a member and keeps their existing password.
+      description: Creates a new account with an initial password in this organization.
+        For people who already have an account (e.g. in another organization) use
+        POST /invitations.
       parameters:
+      - description: Makes retries safe
+        in: header
+        name: Idempotency-Key
+        type: string
       - description: User
         in: body
         name: body
@@ -1608,11 +2877,12 @@ paths:
           schema:
             $ref: '#/definitions/ErrorBody'
         "409":
-          description: ALREADY_MEMBER
+          description: EMAIL_TAKEN
           schema:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Create a user
       tags:
       - Users
@@ -1640,11 +2910,13 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Remove a user from the organization (soft delete)
       tags:
       - Users
     get:
-      description: Users of other organizations return 404.
+      description: Returns an ETag for optimistic locking. Users of other organizations
+        return 404.
       parameters:
       - description: User id
         in: path
@@ -1664,6 +2936,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Get a user
       tags:
       - Users
@@ -1677,6 +2950,10 @@ paths:
         in: path
         name: id
         required: true
+        type: string
+      - description: ETag from GET (optimistic locking)
+        in: header
+        name: If-Match
         type: string
       - description: Fields
         in: body
@@ -1699,8 +2976,13 @@ paths:
           description: LAST_OWNER
           schema:
             $ref: '#/definitions/ErrorBody'
+        "412":
+          description: VERSION_MISMATCH
+          schema:
+            $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Update a user
       tags:
       - Users
@@ -1725,6 +3007,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: A member's roles
       tags:
       - Role assignments
@@ -1766,6 +3049,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Replace a member's roles
       tags:
       - Role assignments
@@ -1799,6 +3083,7 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Remove one role
       tags:
       - Role assignments
@@ -1831,10 +3116,131 @@ paths:
             $ref: '#/definitions/ErrorBody'
       security:
       - BearerAuth: []
+      - ApiKeyAuth: []
       summary: Assign one role
       tags:
       - Role assignments
+  /users/{id}/sessions:
+    delete:
+      description: Revokes all of the member's sessions in this organization.
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_auth_RevokedCount'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: Force-logout a member
+      tags:
+      - Users
+    get:
+      parameters:
+      - description: User id
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-array_internal_auth_SessionDTO'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      summary: A member's active sessions
+      tags:
+      - Users
+  /users/export:
+    get:
+      description: Same filters as GET /users; streams every match.
+      parameters:
+      - description: E-mail or name contains
+        in: query
+        name: search
+        type: string
+      - description: active | disabled
+        in: query
+        name: status
+        type: string
+      - description: Role id
+        in: query
+        name: role_id
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: CSV file
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Export users as CSV
+      tags:
+      - Users
+  /users/import:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 'multipart/form-data with a "file" field. Header row: email,full_name,roles
+        (roles = role names separated by '';''). Max 1000 rows / 2 MB. Returns a per-row
+        report.'
+      parameters:
+      - description: CSV file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataResponse-internal_invitation_ImportReport'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorBody'
+      security:
+      - BearerAuth: []
+      - ApiKeyAuth: []
+      summary: Bulk-invite users from CSV
+      tags:
+      - Users
 securityDefinitions:
+  ApiKeyAuth:
+    description: Organization API key (umk_...)
+    in: header
+    name: X-API-Key
+    type: apiKey
   BearerAuth:
     description: '"Bearer <access_token>" from /auth/login'
     in: header

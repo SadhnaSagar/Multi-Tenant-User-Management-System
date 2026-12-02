@@ -17,6 +17,12 @@ func TestTenantIsolation_CrossTenantAccessIs404(t *testing.T) {
 	roleA := do(t, "POST", "/roles", map[string]any{"name": "A-only", "permissions": []string{"user:read"}}, bearer(ownerA.Access))
 	expect(t, roleA, 201)
 	roleAID := str(roleA.data()["id"])
+	inv := do(t, "POST", "/invitations", map[string]any{"email": uniq("inv") + "@example.test"}, bearer(ownerA.Access))
+	expect(t, inv, 201)
+	invAID := str(inv.data()["id"])
+	key := do(t, "POST", "/api-keys", map[string]any{"name": "A key", "permissions": []string{"user:read"}}, bearer(ownerA.Access))
+	expect(t, key, 201)
+	keyAID := str(key.data()["id"])
 
 	B := bearer(ownerB.Access) // B is an Owner: it holds every permission in its own tenant
 	cases := []struct {
@@ -28,10 +34,16 @@ func TestTenantIsolation_CrossTenantAccessIs404(t *testing.T) {
 		{"DELETE", "/users/" + userA.UserID, nil},
 		{"GET", "/users/" + userA.UserID + "/roles", nil},
 		{"PUT", "/users/" + userA.UserID + "/roles", map[string]any{"role_ids": []string{}}},
+		{"GET", "/users/" + userA.UserID + "/sessions", nil},
+		{"DELETE", "/users/" + userA.UserID + "/sessions", nil},
 		{"GET", "/roles/" + roleAID, nil},
 		{"PATCH", "/roles/" + roleAID, map[string]any{"name": "hacked"}},
 		{"PUT", "/roles/" + roleAID + "/permissions", map[string]any{"permissions": []string{}}},
+		{"POST", "/roles/" + roleAID + "/clone", map[string]any{"name": "stolen"}},
 		{"DELETE", "/roles/" + roleAID, nil},
+		{"DELETE", "/invitations/" + invAID, nil},
+		{"POST", "/invitations/" + invAID + "/resend", nil},
+		{"DELETE", "/api-keys/" + keyAID, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.method+" "+c.path, func(t *testing.T) {
@@ -80,19 +92,31 @@ func TestTenantIsolation_AuditLogsAreScoped(t *testing.T) {
 	}
 }
 
+func TestTenantIsolation_APIKeyIsBoundToItsTenant(t *testing.T) {
+	_, ownerA := newTenant(t)
+	codeB, ownerB := newTenant(t)
+	userB, _ := createUser(t, ownerB, codeB, "user:read")
+	k := do(t, "POST", "/api-keys", map[string]any{"name": "A reader", "permissions": []string{"user:read"}}, bearer(ownerA.Access))
+	expect(t, k, 201)
+	key := str(k.data()["api_key"])
+	expectErr(t, do(t, "GET", "/users/"+userB.UserID, nil, apiKey(key)), 404, "NOT_FOUND")
+}
+
 func TestTenantSuspension_BlocksEverythingImmediately(t *testing.T) {
 	code, owner := newTenant(t)
-	member, email := createUser(t, owner, code, "user:read")
-	expect(t, do(t, "GET", "/users", nil, bearer(member.Access)), 200)
+	k := do(t, "POST", "/api-keys", map[string]any{"name": "key", "permissions": []string{"user:read"}}, bearer(owner.Access))
+	expect(t, k, 201)
+	key := str(k.data()["api_key"])
+	expect(t, do(t, "GET", "/users", nil, apiKey(key)), 200)
 
 	pa := platformAdmin(t)
 	expect(t, do(t, "PUT", "/platform/tenants/"+owner.TenantID+"/status", map[string]any{"status": "suspended"}, bearer(pa.Access)), 200)
 	expectErr(t, do(t, "GET", "/users", nil, bearer(owner.Access)), 401, "SESSION_REVOKED")
-	expectErr(t, do(t, "GET", "/users", nil, bearer(member.Access)), 401, "SESSION_REVOKED")
+	expectErr(t, do(t, "GET", "/users", nil, apiKey(key)), 401, "TENANT_SUSPENDED")
 	expectErr(t, do(t, "POST", "/auth/login", map[string]any{"email": code + "-owner@example.test", "password": demoPassword, "tenant_code": code}), 401, "TENANT_SUSPENDED")
 
 	expect(t, do(t, "PUT", "/platform/tenants/"+owner.TenantID+"/status", map[string]any{"status": "active"}, bearer(pa.Access)), 200)
-	login(t, email, demoPassword, code)
+	expect(t, do(t, "GET", "/users", nil, apiKey(key)), 200)
 }
 
 func TestRemovedMember_LosesAccessImmediately(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -177,6 +178,34 @@ func NewPage[T any](items []T, q PageQuery, total int64) PageResponse[T] {
 type CursorResponse[T any] struct {
 	Data       []T    `json:"data"`
 	NextCursor string `json:"next_cursor,omitempty" example:"10342"`
+}
+
+// ---------------------------------------------------------------------------
+// Optimistic locking (ETag / If-Match)
+// ---------------------------------------------------------------------------
+
+// SetETag sets a strong ETag for a versioned resource.
+func SetETag(c *gin.Context, tag string) { c.Header("ETag", `"`+tag+`"`) }
+
+// IfMatch returns the client's expected ETag (without quotes), if any.
+// "*" means "any version" and is treated as absent.
+func IfMatch(c *gin.Context) (string, bool) {
+	v := strings.TrimSpace(c.GetHeader("If-Match"))
+	v = strings.TrimPrefix(v, "W/")
+	v = strings.Trim(v, `"`)
+	if v == "" || v == "*" {
+		return "", false
+	}
+	return v, true
+}
+
+// VersionTag renders an ETag from one or more row versions.
+func VersionTag(versions ...int32) string {
+	parts := make([]string, len(versions))
+	for i, v := range versions {
+		parts[i] = strconv.Itoa(int(v))
+	}
+	return "v" + strings.Join(parts, ".")
 }
 
 // ParseTime parses an optional RFC3339 timestamp.

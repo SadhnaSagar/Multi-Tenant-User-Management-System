@@ -12,6 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const createPasswordResetToken = `-- name: CreatePasswordResetToken :exec
+
+INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+VALUES ($1, $2, $3)
+`
+
+type CreatePasswordResetTokenParams struct {
+	UserID    uuid.UUID `json:"user_id"`
+	TokenHash string    `json:"token_hash"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// ============================================================================
+// Password reset tokens
+// ============================================================================
+func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) error {
+	_, err := q.db.Exec(ctx, createPasswordResetToken, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	return err
+}
+
 const createRefreshToken = `-- name: CreateRefreshToken :one
 INSERT INTO refresh_tokens (session_id, token_hash, expires_at)
 VALUES ($1, $2, $3)
@@ -40,17 +60,18 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 
 const createSession = `-- name: CreateSession :one
 
-INSERT INTO sessions (user_id, tenant_id, user_agent, ip_address, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, tenant_id, user_agent, ip_address, created_at, last_used_at, expires_at, revoked_at, revoked_reason
+INSERT INTO sessions (user_id, tenant_id, user_agent, ip_address, mfa_verified, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, user_id, tenant_id, user_agent, ip_address, created_at, last_used_at, expires_at, revoked_at, revoked_reason, mfa_verified
 `
 
 type CreateSessionParams struct {
-	UserID    uuid.UUID  `json:"user_id"`
-	TenantID  *uuid.UUID `json:"tenant_id"`
-	UserAgent string     `json:"user_agent"`
-	IpAddress string     `json:"ip_address"`
-	ExpiresAt time.Time  `json:"expires_at"`
+	UserID      uuid.UUID  `json:"user_id"`
+	TenantID    *uuid.UUID `json:"tenant_id"`
+	UserAgent   string     `json:"user_agent"`
+	IpAddress   string     `json:"ip_address"`
+	MfaVerified bool       `json:"mfa_verified"`
+	ExpiresAt   time.Time  `json:"expires_at"`
 }
 
 // ============================================================================
@@ -62,6 +83,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		arg.TenantID,
 		arg.UserAgent,
 		arg.IpAddress,
+		arg.MfaVerified,
 		arg.ExpiresAt,
 	)
 	var i Session
@@ -76,6 +98,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.RevokedReason,
+		&i.MfaVerified,
 	)
 	return i, err
 }
@@ -104,9 +127,27 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const getPasswordResetToken = `-- name: GetPasswordResetToken :one
+SELECT id, user_id, token_hash, expires_at, used_at, created_at FROM password_reset_tokens WHERE token_hash = $1
+`
+
+func (q *Queries) GetPasswordResetToken(ctx context.Context, tokenHash string) (PasswordResetToken, error) {
+	row := q.db.QueryRow(ctx, getPasswordResetToken, tokenHash)
+	var i PasswordResetToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
 SELECT rt.id, rt.session_id, rt.expires_at, rt.used_at,
-       s.user_id, s.tenant_id, s.revoked_at AS session_revoked_at
+       s.user_id, s.tenant_id, s.revoked_at AS session_revoked_at, s.mfa_verified
 FROM refresh_tokens rt
 JOIN sessions s ON s.id = rt.session_id
 WHERE rt.token_hash = $1
@@ -120,6 +161,7 @@ type GetRefreshTokenByHashRow struct {
 	UserID           uuid.UUID  `json:"user_id"`
 	TenantID         *uuid.UUID `json:"tenant_id"`
 	SessionRevokedAt *time.Time `json:"session_revoked_at"`
+	MfaVerified      bool       `json:"mfa_verified"`
 }
 
 func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (GetRefreshTokenByHashRow, error) {
@@ -133,12 +175,13 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (
 		&i.UserID,
 		&i.TenantID,
 		&i.SessionRevokedAt,
+		&i.MfaVerified,
 	)
 	return i, err
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, user_id, tenant_id, user_agent, ip_address, created_at, last_used_at, expires_at, revoked_at, revoked_reason FROM sessions WHERE id = $1
+SELECT id, user_id, tenant_id, user_agent, ip_address, created_at, last_used_at, expires_at, revoked_at, revoked_reason, mfa_verified FROM sessions WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id uuid.UUID) (Session, error) {
@@ -155,8 +198,120 @@ func (q *Queries) GetSession(ctx context.Context, id uuid.UUID) (Session, error)
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.RevokedReason,
+		&i.MfaVerified,
 	)
 	return i, err
+}
+
+const invalidateUserResetTokens = `-- name: InvalidateUserResetTokens :exec
+UPDATE password_reset_tokens SET used_at = now()
+WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) InvalidateUserResetTokens(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, invalidateUserResetTokens, userID)
+	return err
+}
+
+const listTenantUserSessions = `-- name: ListTenantUserSessions :many
+SELECT id, user_id, tenant_id, user_agent, ip_address, created_at, last_used_at, expires_at, revoked_at, revoked_reason, mfa_verified FROM sessions
+WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+ORDER BY last_used_at DESC
+`
+
+type ListTenantUserSessionsParams struct {
+	TenantID *uuid.UUID `json:"tenant_id"`
+	UserID   uuid.UUID  `json:"user_id"`
+}
+
+func (q *Queries) ListTenantUserSessions(ctx context.Context, arg ListTenantUserSessionsParams) ([]Session, error) {
+	rows, err := q.db.Query(ctx, listTenantUserSessions, arg.TenantID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Session{}
+	for rows.Next() {
+		var i Session
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.TenantID,
+			&i.UserAgent,
+			&i.IpAddress,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.RevokedReason,
+			&i.MfaVerified,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserSessions = `-- name: ListUserSessions :many
+SELECT s.id, s.user_id, s.tenant_id, s.user_agent, s.ip_address, s.created_at, s.last_used_at, s.expires_at, s.revoked_at, s.revoked_reason, s.mfa_verified, t.name AS tenant_name, t.code AS tenant_code
+FROM sessions s
+LEFT JOIN tenants t ON t.id = s.tenant_id
+WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+ORDER BY s.last_used_at DESC
+`
+
+type ListUserSessionsRow struct {
+	ID            uuid.UUID  `json:"id"`
+	UserID        uuid.UUID  `json:"user_id"`
+	TenantID      *uuid.UUID `json:"tenant_id"`
+	UserAgent     string     `json:"user_agent"`
+	IpAddress     string     `json:"ip_address"`
+	CreatedAt     time.Time  `json:"created_at"`
+	LastUsedAt    time.Time  `json:"last_used_at"`
+	ExpiresAt     time.Time  `json:"expires_at"`
+	RevokedAt     *time.Time `json:"revoked_at"`
+	RevokedReason *string    `json:"revoked_reason"`
+	MfaVerified   bool       `json:"mfa_verified"`
+	TenantName    *string    `json:"tenant_name"`
+	TenantCode    *string    `json:"tenant_code"`
+}
+
+func (q *Queries) ListUserSessions(ctx context.Context, userID uuid.UUID) ([]ListUserSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listUserSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserSessionsRow{}
+	for rows.Next() {
+		var i ListUserSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.TenantID,
+			&i.UserAgent,
+			&i.IpAddress,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.RevokedReason,
+			&i.MfaVerified,
+			&i.TenantName,
+			&i.TenantCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markRefreshTokenUsed = `-- name: MarkRefreshTokenUsed :execrows
@@ -253,6 +408,25 @@ func (q *Queries) RevokeTenantUserSessions(ctx context.Context, arg RevokeTenant
 	return items, nil
 }
 
+const revokeUserSession = `-- name: RevokeUserSession :execrows
+UPDATE sessions SET revoked_at = now(), revoked_reason = $1
+WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL
+`
+
+type RevokeUserSessionParams struct {
+	Reason *string   `json:"reason"`
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) RevokeUserSession(ctx context.Context, arg RevokeUserSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeUserSession, arg.Reason, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeUserSessions = `-- name: RevokeUserSessions :many
 UPDATE sessions SET revoked_at = now(), revoked_reason = $1
 WHERE user_id = $2 AND revoked_at IS NULL AND id <> $3
@@ -298,4 +472,17 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.ExpiresAt, arg.ID)
 	return err
+}
+
+const usePasswordResetToken = `-- name: UsePasswordResetToken :execrows
+UPDATE password_reset_tokens SET used_at = now()
+WHERE id = $1 AND used_at IS NULL AND expires_at > now()
+`
+
+func (q *Queries) UsePasswordResetToken(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, usePasswordResetToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

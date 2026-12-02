@@ -21,13 +21,15 @@ type Repository interface {
 	GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (dbgen.User, error)
 	CreateUser(ctx context.Context, arg dbgen.CreateUserParams) (dbgen.User, error)
 	UpdateUserProfile(ctx context.Context, arg dbgen.UpdateUserProfileParams) (dbgen.User, error)
-	UpdateUserPassword(ctx context.Context, arg dbgen.UpdateUserPasswordParams) error
 	UpdateUserByPlatform(ctx context.Context, arg dbgen.UpdateUserByPlatformParams) (dbgen.User, error)
+	UpdateUserPassword(ctx context.Context, arg dbgen.UpdateUserPasswordParams) error
+	UnlockUser(ctx context.Context, id uuid.UUID) error
 	SoftDeleteUser(ctx context.Context, id uuid.UUID) error
 	ListPlatformUsers(ctx context.Context, arg dbgen.ListPlatformUsersParams) ([]dbgen.User, error)
 	CountPlatformUsers(ctx context.Context, search *string) (int64, error)
+	GetStrictestPasswordPolicy(ctx context.Context, userID uuid.UUID) (dbgen.GetStrictestPasswordPolicyRow, error)
 
-	GetMembership(ctx context.Context, arg dbgen.GetMembershipParams) (dbgen.TenantMembership, error)
+	GetTenantByID(ctx context.Context, id uuid.UUID) (dbgen.Tenant, error)
 	UpsertMembership(ctx context.Context, arg dbgen.UpsertMembershipParams) (dbgen.TenantMembership, error)
 	GetMembershipForUpdate(ctx context.Context, arg dbgen.GetMembershipForUpdateParams) (dbgen.TenantMembership, error)
 	UpdateMembershipStatus(ctx context.Context, arg dbgen.UpdateMembershipStatusParams) (dbgen.TenantMembership, error)

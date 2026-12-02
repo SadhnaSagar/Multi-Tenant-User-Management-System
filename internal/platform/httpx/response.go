@@ -45,6 +45,10 @@ func StatusFor(k apperr.Kind) int {
 		return http.StatusNotFound
 	case apperr.KindConflict:
 		return http.StatusConflict
+	case apperr.KindPreconditionFailed:
+		return http.StatusPreconditionFailed
+	case apperr.KindLocked:
+		return http.StatusLocked
 	case apperr.KindRateLimited:
 		return http.StatusTooManyRequests
 	default:

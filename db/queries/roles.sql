@@ -30,7 +30,7 @@ SELECT * FROM roles WHERE tenant_id = @tenant_id AND is_owner;
 SELECT * FROM roles WHERE tenant_id = @tenant_id AND lower(name) = lower(@name::text);
 
 -- name: ListRoles :many
-SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.created_at, r.updated_at,
+SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.version, r.created_at, r.updated_at,
        (SELECT count(*) FROM user_roles ur
          JOIN tenant_memberships m ON m.tenant_id = ur.tenant_id AND m.user_id = ur.user_id
          WHERE ur.tenant_id = r.tenant_id AND ur.role_id = r.id AND m.deleted_at IS NULL)::int AS user_count
@@ -51,9 +51,12 @@ JOIN tenant_memberships m ON m.tenant_id = ur.tenant_id AND m.user_id = ur.user_
 WHERE ur.tenant_id = @tenant_id AND ur.role_id = @role_id AND m.deleted_at IS NULL;
 
 -- name: UpdateRole :one
-UPDATE roles SET name = @name, description = @description
+UPDATE roles SET name = @name, description = @description, version = version + 1
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING *;
+
+-- name: BumpRoleVersion :exec
+UPDATE roles SET version = version + 1 WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DeleteRole :execrows
 DELETE FROM roles WHERE tenant_id = @tenant_id AND id = @id AND NOT is_owner;

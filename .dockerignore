@@ -4,6 +4,9 @@
 *.md
 !README.md
 docs/*.pdf
+web/node_modules
+web/.next
+tests/load/results
 bin/
 tmp/
 coverage.*

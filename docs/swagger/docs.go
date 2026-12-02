@@ -20,11 +20,135 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api-keys": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "List API keys",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PageResponse-KeyDTO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The secret is returned ONCE. Use it as header \"X-API-Key: \u003ckey\u003e\" (or \"Authorization: ApiKey \u003ckey\u003e\"). You can only grant permissions you hold. API keys cannot manage API keys or call /me endpoints.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "Create an API key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Makes retries safe",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Key",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateAPIKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_apikey_CreatedKeyDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "PRIVILEGE_ESCALATION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api-keys/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes effect immediately.",
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "Revoke an API key",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "API key id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/audit-logs": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Newest first, cursor-paginated (pass next_cursor as cursor). Filters are combinable.",
@@ -107,9 +231,138 @@ const docTemplate = `{
                 }
             }
         },
+        "/audit-logs/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Streams all matching entries (max 100k rows) as CSV.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Audit logs"
+                ],
+                "summary": "Export audit logs as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Exact action",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "From (RFC3339)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To (RFC3339)",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/invitations/accept": {
+            "post": {
+                "description": "New people must provide full_name and password (organization policy applies). Existing account holders just accept; they then log in with their existing password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "Accept an invitation (public)",
+                "parameters": [
+                    {
+                        "description": "Acceptance",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/AcceptRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_invitation_AcceptResult"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid/expired link or WEAK_PASSWORD",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/invitations/{token}": {
+            "get": {
+                "description": "Used by the accept page to show the organization and whether the person already has an account.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "Look up an invitation by token (public)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token from the e-mail link",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_invitation_PreviewDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid/expired",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
-                "description": "Email + password + organization code. Returns an access token (JWT, 15 min) and a rotating refresh token (7 days), both scoped to ONE organization. Platform super-admins omit tenant_code to get a platform-scoped token.",
+                "description": "Email + password + organization code. Returns an access token (JWT, 15 min) and a rotating refresh token (7 days), both scoped to ONE organization. Platform super-admins omit tenant_code to get a platform-scoped token. If the user has 2FA enabled, the response contains mfa_required=true and an mfa_token to exchange at /auth/login/mfa.",
                 "consumes": [
                     "application/json"
                 ],
@@ -135,7 +388,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_TokenResponse"
+                            "$ref": "#/definitions/DataResponse-internal_auth_LoginResponse"
                         }
                     },
                     "400": {
@@ -150,8 +403,60 @@ const docTemplate = `{
                             "$ref": "#/definitions/ErrorBody"
                         }
                     },
+                    "423": {
+                        "description": "ACCOUNT_LOCKED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
                     "429": {
                         "description": "RATE_LIMITED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/login/mfa": {
+            "post": {
+                "description": "Exchange the mfa_token from /auth/login plus a 6-digit authenticator code (or a backup code) for tokens.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Complete login with a 2FA code",
+                "parameters": [
+                    {
+                        "description": "MFA challenge",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MFALoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-TokenResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
+                    "423": {
+                        "description": "Locked",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
@@ -179,6 +484,86 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/password/forgot": {
+            "post": {
+                "description": "Always returns 202 (does not reveal whether the e-mail exists). The link is valid for 30 minutes and works once.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Request a password reset e-mail",
+                "parameters": [
+                    {
+                        "description": "E-mail",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ForgotPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/MessageResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/password/reset": {
+            "post": {
+                "description": "Sets a new password, unlocks the account and signs out every session.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Reset password with an e-mailed token",
+                "parameters": [
+                    {
+                        "description": "Token + new password",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ResetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "invalid/expired token or WEAK_PASSWORD",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
@@ -214,7 +599,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_TokenResponse"
+                            "$ref": "#/definitions/DataResponse-TokenResponse"
                         }
                     },
                     "401": {
@@ -259,11 +644,249 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_TokenResponse"
+                            "$ref": "#/definitions/DataResponse-TokenResponse"
                         }
                     },
                     "404": {
                         "description": "not a member (indistinguishable from not existing)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/authz/check": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns, for each requested permission, whether the caller holds it; allowed is true only if all are held.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Check permissions",
+                "parameters": [
+                    {
+                        "description": "Permissions to check",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CheckRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_auth_CheckResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/invitations": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "List invitations",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "pending | accepted | revoked | expired",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "E-mail contains",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PageResponse-InvitationDTO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Sends an e-mail with a one-time link (valid 7 days). Works for brand-new people and for people who already have an account in another organization. Roles are assigned when the invitation is accepted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "Invite a person",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Makes retries safe",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Invitation",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateInvitationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_invitation_InvitationDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN or PRIVILEGE_ESCALATION",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
+                    "409": {
+                        "description": "ALREADY_MEMBER or INVITATION_EXISTS",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/invitations/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "Revoke an invitation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invitation id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/invitations/{id}/resend": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Issues a new link (the previous one stops working) and resets the expiry.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Invitations"
+                ],
+                "summary": "Resend an invitation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invitation id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_invitation_InvitationDTO"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
@@ -338,6 +961,123 @@ const docTemplate = `{
                 }
             }
         },
+        "/me/mfa/disable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Disable 2FA",
+                "parameters": [
+                    {
+                        "description": "Password + code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DisableMFARequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "an organization enforces 2FA",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/mfa/enable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Verifies a code from the authenticator and enables 2FA. Returns 10 one-time backup codes (shown only once). Refresh your token afterwards if your organization required enrolment.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Confirm 2FA enrolment",
+                "parameters": [
+                    {
+                        "description": "Authenticator code",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/MFACodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_auth_MFAEnableResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/mfa/setup": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns a TOTP secret, otpauth:// URL and a QR code (PNG data URL) for Google Authenticator \u0026 co.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Start 2FA enrolment",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_auth_MFASetupResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/me/password": {
             "put": {
                 "security": [
@@ -345,7 +1085,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "At least 8 characters with upper- and lowercase letters and a number. All other sessions are signed out.",
+                "description": "The strictest password policy among the user's organizations applies. All other sessions are signed out.",
                 "consumes": [
                     "application/json"
                 ],
@@ -386,11 +1126,126 @@ const docTemplate = `{
                 }
             }
         },
+        "/me/permissions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lets a frontend show/hide actions without hard-coding roles.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "My effective permissions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-array_string"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "My active sessions (devices)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-array_internal_auth_SessionDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Log out everywhere",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Keep the current session signed in",
+                        "name": "keep_current",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_auth_RevokedCount"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/sessions/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Me"
+                ],
+                "summary": "Sign out one device",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
         "/permissions": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "All permissions (resource:action) that roles can be composed of.",
@@ -534,7 +1389,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates the organization, its protected Owner role and the first owner in one transaction. If the owner e-mail already has an account it is added directly; otherwise an account is created with the given password (required).",
+                "description": "Creates the organization, its protected Owner role and the first owner in one transaction. Owner: existing account → added directly; otherwise with password → account created; without password → invitation e-mailed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -546,6 +1401,12 @@ const docTemplate = `{
                 ],
                 "summary": "Create an organization with its first owner (super-admin)",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Makes retries safe",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
                     {
                         "description": "Organization",
                         "name": "body",
@@ -647,6 +1508,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "ETag",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
                         "description": "Fields",
                         "name": "body",
                         "in": "body",
@@ -661,6 +1528,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/DataResponse-TenantDTO"
+                        }
+                    },
+                    "412": {
+                        "description": "VERSION_MISMATCH",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
                         }
                     }
                 }
@@ -862,6 +1735,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "type": "string",
+                        "description": "ETag",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
                         "description": "Fields",
                         "name": "body",
                         "in": "body",
@@ -879,7 +1758,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "ALREADY_MEMBER",
+                        "description": "EMAIL_TAKEN",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
@@ -933,11 +1812,41 @@ const docTemplate = `{
                 }
             }
         },
+        "/platform/users/{id}/unlock": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Platform"
+                ],
+                "summary": "Unlock an account (super-admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/roles": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "produces": [
@@ -986,6 +1895,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "You can only include permissions you hold yourself (privilege-escalation guard).",
@@ -1000,6 +1912,12 @@ const docTemplate = `{
                 ],
                 "summary": "Create a role",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Makes retries safe",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
                     {
                         "description": "Role",
                         "name": "body",
@@ -1043,6 +1961,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Every role of the organization against the permission catalogue, grouped by resource. Designed for a tick-box UI.",
@@ -1068,8 +1989,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
+                "description": "Returns an ETag; send it back in If-Match on PATCH/PUT for optimistic locking.",
                 "produces": [
                     "application/json"
                 ],
@@ -1105,6 +2030,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Removes the role from every user who has it. The Owner role cannot be deleted.",
@@ -1143,6 +2071,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "consumes": [
@@ -1162,6 +2093,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ETag from GET (optimistic locking)",
+                        "name": "If-Match",
+                        "in": "header"
                     },
                     {
                         "description": "Fields to change",
@@ -1191,6 +2128,66 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
+                    },
+                    "412": {
+                        "description": "VERSION_MISMATCH",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/roles/{id}/clone": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Roles"
+                ],
+                "summary": "Clone a role",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source role id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CloneRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-RoleDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "ROLE_NAME_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
                     }
                 }
             }
@@ -1200,6 +2197,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Ticks/unticks a row of the role x permission matrix. The caller must hold every permission being added or removed. Effective immediately for all users of the role.",
@@ -1220,6 +2220,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ETag from GET",
+                        "name": "If-Match",
+                        "in": "header"
                     },
                     {
                         "description": "Full permission list",
@@ -1249,6 +2255,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
+                    },
+                    "412": {
+                        "description": "VERSION_MISMATCH",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
                     }
                 }
             }
@@ -1258,6 +2270,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "produces": [
@@ -1266,7 +2281,7 @@ const docTemplate = `{
                 "tags": [
                     "Organization"
                 ],
-                "summary": "Current organization",
+                "summary": "Current organization and its settings",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1280,8 +2295,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
+                "description": "Password policy and 2FA enforcement. When require_mfa is turned on, members without 2FA must enrol before using the API (403 MFA_SETUP_REQUIRED).",
                 "consumes": [
                     "application/json"
                 ],
@@ -1291,10 +2310,16 @@ const docTemplate = `{
                 "tags": [
                     "Organization"
                 ],
-                "summary": "Rename the current organization",
+                "summary": "Update organization name and security settings",
                 "parameters": [
                     {
-                        "description": "New name",
+                        "type": "string",
+                        "description": "ETag from GET /tenant",
+                        "name": "If-Match",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Fields to change",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -1310,10 +2335,38 @@ const docTemplate = `{
                             "$ref": "#/definitions/DataResponse-TenantDTO"
                         }
                     },
-                    "403": {
-                        "description": "Forbidden",
+                    "412": {
+                        "description": "VERSION_MISMATCH",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/tenant/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "User counts by status, 2FA adoption, locked accounts, active sessions, pending invitations, API keys and daily logins (succeeded/failed) for the last 30 days.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Organization"
+                ],
+                "summary": "Organization dashboard statistics",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_tenant_Stats"
                         }
                     }
                 }
@@ -1324,6 +2377,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Paginated; filter by search (e-mail/name contains), status and role; sort by email, name or created_at (prefix '-' for descending; default newest first).",
@@ -1397,9 +2453,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
-                "description": "Adds a person to this organization. A new account is created with the given password; if an account already exists for the e-mail (e.g. in another organization), that person is added as a member and keeps their existing password.",
+                "description": "Creates a new account with an initial password in this organization. For people who already have an account (e.g. in another organization) use POST /invitations.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1411,6 +2470,12 @@ const docTemplate = `{
                 ],
                 "summary": "Create a user",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Makes retries safe",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
                     {
                         "description": "User",
                         "name": "body",
@@ -1441,7 +2506,101 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "ALREADY_MEMBER",
+                        "description": "EMAIL_TAKEN",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/users/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Same filters as GET /users; streams every match.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Export users as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "E-mail or name contains",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "active | disabled",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role id",
+                        "name": "role_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/users/import": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "multipart/form-data with a \"file\" field. Header row: email,full_name,roles (roles = role names separated by ';'). Max 1000 rows / 2 MB. Returns a per-row report.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Bulk-invite users from CSV",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "CSV file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_invitation_ImportReport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
@@ -1454,9 +2613,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
-                "description": "Users of other organizations return 404.",
+                "description": "Returns an ETag for optimistic locking. Users of other organizations return 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -1492,6 +2654,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "The membership is soft-deleted, roles removed and sessions revoked. The person's account and other memberships are unaffected; they can be re-invited later.",
@@ -1530,6 +2695,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "Change name and/or status in this organization. Disabling signs the user out of this organization immediately.",
@@ -1550,6 +2718,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "ETag from GET (optimistic locking)",
+                        "name": "If-Match",
+                        "in": "header"
                     },
                     {
                         "description": "Fields",
@@ -1579,6 +2753,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ErrorBody"
                         }
+                    },
+                    "412": {
+                        "description": "VERSION_MISMATCH",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
                     }
                 }
             }
@@ -1588,6 +2768,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "produces": [
@@ -1625,6 +2808,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "description": "The caller must hold every permission of the roles being added or removed. The last active owner cannot lose the Owner role.",
@@ -1689,6 +2875,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "produces": [
@@ -1739,6 +2928,9 @@ const docTemplate = `{
                 "security": [
                     {
                         "BearerAuth": []
+                    },
+                    {
+                        "ApiKeyAuth": []
                     }
                 ],
                 "produces": [
@@ -1785,9 +2977,135 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/users/{id}/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "A member's active sessions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-array_internal_auth_SessionDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Revokes all of the member's sessions in this organization.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Force-logout a member",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataResponse-internal_auth_RevokedCount"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorBody"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "AcceptRequest": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "full_name": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "New Hire"
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "example": "Str0ng!Passw0rd"
+                },
+                "token": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "AcceptResult": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "new_account": {
+                    "type": "boolean"
+                },
+                "tenant_code": {
+                    "type": "string",
+                    "example": "neosofttech"
+                }
+            }
+        },
         "AccountDTO": {
             "type": "object",
             "properties": {
@@ -1809,15 +3127,24 @@ const docTemplate = `{
                 "last_login_at": {
                     "type": "string"
                 },
+                "locked_until": {
+                    "type": "string"
+                },
                 "memberships": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/MembershipInfo"
                     }
                 },
+                "mfa_enabled": {
+                    "type": "boolean"
+                },
                 "status": {
                     "type": "string",
                     "example": "active"
+                },
+                "version": {
+                    "type": "string"
                 }
             }
         },
@@ -1851,6 +3178,112 @@ const docTemplate = `{
                 "new_password": {
                     "type": "string",
                     "maxLength": 128
+                }
+            }
+        },
+        "CheckRequest": {
+            "type": "object",
+            "required": [
+                "permissions"
+            ],
+            "properties": {
+                "permissions": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "user:create",
+                        "user:delete"
+                    ]
+                }
+            }
+        },
+        "CheckResponse": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "type": "boolean"
+                },
+                "results": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                }
+            }
+        },
+        "CloneRoleRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2,
+                    "example": "Manager (copy)"
+                }
+            }
+        },
+        "CreateAPIKeyRequest": {
+            "type": "object",
+            "required": [
+                "name",
+                "permissions"
+            ],
+            "properties": {
+                "expires_in_days": {
+                    "type": "integer",
+                    "maximum": 730,
+                    "minimum": 1,
+                    "example": 90
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2,
+                    "example": "CRM sync"
+                },
+                "permissions": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "user:read",
+                        "user:create"
+                    ]
+                }
+            }
+        },
+        "CreateInvitationRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "example": "new.hire@example.com"
+                },
+                "full_name": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "example": "New Hire"
+                },
+                "role_ids": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -1931,7 +3364,8 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "email",
-                "full_name"
+                "full_name",
+                "password"
             ],
             "properties": {
                 "email": {
@@ -1959,6 +3393,55 @@ const docTemplate = `{
                 }
             }
         },
+        "CreatedKeyDTO": {
+            "type": "object",
+            "properties": {
+                "api_key": {
+                    "type": "string",
+                    "example": "umk_3fA9xQ2b_Zk1...secret"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "CRM sync"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "user:read",
+                        "user:create"
+                    ]
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "umk_3fA9xQ2b"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "active"
+                }
+            }
+        },
         "CursorResponse-internal_audit_LogDTO": {
             "type": "object",
             "properties": {
@@ -1971,6 +3454,23 @@ const docTemplate = `{
                 "next_cursor": {
                     "type": "string",
                     "example": "10342"
+                }
+            }
+        },
+        "DailyLogins": {
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "example": "2026-11-30"
+                },
+                "failed": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "succeeded": {
+                    "type": "integer",
+                    "example": 42
                 }
             }
         },
@@ -1995,6 +3495,14 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/TenantDTO"
+                }
+            }
+        },
+        "DataResponse-TokenResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/TokenResponse"
                 }
             }
         },
@@ -2025,6 +3533,17 @@ const docTemplate = `{
                 }
             }
         },
+        "DataResponse-array_internal_auth_SessionDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SessionDTO"
+                    }
+                }
+            }
+        },
         "DataResponse-array_internal_role_PermissionDTO": {
             "type": "object",
             "properties": {
@@ -2036,6 +3555,57 @@ const docTemplate = `{
                 }
             }
         },
+        "DataResponse-array_string": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "DataResponse-internal_apikey_CreatedKeyDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/CreatedKeyDTO"
+                }
+            }
+        },
+        "DataResponse-internal_auth_CheckResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/CheckResponse"
+                }
+            }
+        },
+        "DataResponse-internal_auth_LoginResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/LoginResponse"
+                }
+            }
+        },
+        "DataResponse-internal_auth_MFAEnableResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/MFAEnableResponse"
+                }
+            }
+        },
+        "DataResponse-internal_auth_MFASetupResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/MFASetupResponse"
+                }
+            }
+        },
         "DataResponse-internal_auth_MeResponse": {
             "type": "object",
             "properties": {
@@ -2044,11 +3614,43 @@ const docTemplate = `{
                 }
             }
         },
-        "DataResponse-internal_auth_TokenResponse": {
+        "DataResponse-internal_auth_RevokedCount": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/TokenResponse"
+                    "$ref": "#/definitions/RevokedCount"
+                }
+            }
+        },
+        "DataResponse-internal_invitation_AcceptResult": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/AcceptResult"
+                }
+            }
+        },
+        "DataResponse-internal_invitation_ImportReport": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/ImportReport"
+                }
+            }
+        },
+        "DataResponse-internal_invitation_InvitationDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/InvitationDTO"
+                }
+            }
+        },
+        "DataResponse-internal_invitation_PreviewDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/PreviewDTO"
                 }
             }
         },
@@ -2065,6 +3667,32 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/CreateResult"
+                }
+            }
+        },
+        "DataResponse-internal_tenant_Stats": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/Stats"
+                }
+            }
+        },
+        "DisableMFARequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "password"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "minLength": 6
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -2091,6 +3719,168 @@ const docTemplate = `{
                 "request_id": {
                     "type": "string",
                     "example": "6f1c2a9e-..."
+                }
+            }
+        },
+        "ForgotPasswordRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "example": "owner@neosofttech.test"
+                }
+            }
+        },
+        "ImportReport": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "invited": {
+                    "type": "integer",
+                    "example": 22
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImportRow"
+                    }
+                },
+                "skipped": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 25
+                }
+            }
+        },
+        "ImportRow": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "example": "ravi@example.com"
+                },
+                "error": {
+                    "type": "string",
+                    "example": "unknown role: Sales"
+                },
+                "line": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "status": {
+                    "description": "invited | skipped | failed",
+                    "type": "string",
+                    "example": "invited"
+                }
+            }
+        },
+        "InvitationDTO": {
+            "type": "object",
+            "properties": {
+                "accepted_at": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "new.hire@example.com"
+                },
+                "email_sent": {
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "full_name": {
+                    "type": "string",
+                    "example": "New Hire"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "invited_by": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/InvitationRole"
+                    }
+                },
+                "status": {
+                    "type": "string",
+                    "example": "pending"
+                }
+            }
+        },
+        "InvitationRole": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "KeyDTO": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "CRM sync"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "user:read",
+                        "user:create"
+                    ]
+                },
+                "prefix": {
+                    "type": "string",
+                    "example": "umk_3fA9xQ2b"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "example": "active"
                 }
             }
         },
@@ -2156,6 +3946,112 @@ const docTemplate = `{
                 }
             }
         },
+        "LoginResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_in": {
+                    "type": "integer",
+                    "example": 900
+                },
+                "mfa_required": {
+                    "type": "boolean"
+                },
+                "mfa_setup_required": {
+                    "type": "boolean"
+                },
+                "mfa_token": {
+                    "type": "string"
+                },
+                "refresh_expires_in": {
+                    "type": "integer",
+                    "example": 604800
+                },
+                "refresh_token": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string",
+                    "example": "tenant"
+                },
+                "tenant": {
+                    "$ref": "#/definitions/TenantSummary"
+                },
+                "token_type": {
+                    "type": "string",
+                    "example": "Bearer"
+                },
+                "user": {
+                    "$ref": "#/definitions/UserSummary"
+                }
+            }
+        },
+        "MFACodeRequest": {
+            "type": "object",
+            "required": [
+                "code"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "minLength": 6,
+                    "example": "123456"
+                }
+            }
+        },
+        "MFAEnableResponse": {
+            "type": "object",
+            "properties": {
+                "backup_codes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "k7f3-9xqp",
+                        "2mzt-c8wh"
+                    ]
+                }
+            }
+        },
+        "MFALoginRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "mfa_token"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "maxLength": 12,
+                    "minLength": 6,
+                    "example": "123456"
+                },
+                "mfa_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "MFASetupResponse": {
+            "type": "object",
+            "properties": {
+                "otpauth_url": {
+                    "type": "string",
+                    "example": "otpauth://totp/UserManagement:owner@neosofttech.test?..."
+                },
+                "qr_code_png": {
+                    "type": "string",
+                    "example": "data:image/png;base64,iVBORw0..."
+                },
+                "secret": {
+                    "type": "string",
+                    "example": "JBSWY3DPEHPK3PXP"
+                }
+            }
+        },
         "Matrix": {
             "type": "object",
             "properties": {
@@ -2201,6 +4097,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/MembershipSummary"
                     }
+                },
+                "mfa_setup_required": {
+                    "type": "boolean"
                 },
                 "permissions": {
                     "type": "array",
@@ -2268,6 +4167,15 @@ const docTemplate = `{
                 }
             }
         },
+        "MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "ok"
+                }
+            }
+        },
         "OwnerRequest": {
             "type": "object",
             "required": [
@@ -2287,7 +4195,35 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "maxLength": 128,
-                    "example": "Passw0rd!"
+                    "example": ""
+                }
+            }
+        },
+        "PageResponse-InvitationDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/InvitationDTO"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/Pagination"
+                }
+            }
+        },
+        "PageResponse-KeyDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KeyDTO"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/Pagination"
                 }
             }
         },
@@ -2421,6 +4357,31 @@ const docTemplate = `{
                 }
             }
         },
+        "PreviewDTO": {
+            "type": "object",
+            "properties": {
+                "account_exists": {
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "full_name": {
+                    "type": "string"
+                },
+                "tenant_code": {
+                    "type": "string",
+                    "example": "neosofttech"
+                },
+                "tenant_name": {
+                    "type": "string",
+                    "example": "NeoSoft Technologies"
+                }
+            }
+        },
         "RefreshRequest": {
             "type": "object",
             "required": [
@@ -2428,6 +4389,24 @@ const docTemplate = `{
             ],
             "properties": {
                 "refresh_token": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "ResetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "new_password",
+                "token"
+            ],
+            "properties": {
+                "new_password": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "example": "N3w-Passw0rd!"
+                },
+                "token": {
                     "type": "string",
                     "maxLength": 200
                 }
@@ -2445,6 +4424,15 @@ const docTemplate = `{
                 "resource": {
                     "type": "string",
                     "example": "user"
+                }
+            }
+        },
+        "RevokedCount": {
+            "type": "object",
+            "properties": {
+                "revoked": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -2485,6 +4473,10 @@ const docTemplate = `{
                 "user_count": {
                     "type": "integer",
                     "example": 4
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 3
                 }
             }
         },
@@ -2499,6 +4491,40 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "SessionDTO": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "current": {
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "ip_address": {
+                    "type": "string",
+                    "example": "203.0.113.7"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "mfa_verified": {
+                    "type": "boolean"
+                },
+                "tenant": {
+                    "$ref": "#/definitions/TenantSummary"
+                },
+                "user_agent": {
+                    "type": "string",
+                    "example": "Mozilla/5.0 ..."
                 }
             }
         },
@@ -2538,6 +4564,87 @@ const docTemplate = `{
                     "maxItems": 50,
                     "items": {
                         "type": "string"
+                    }
+                }
+            }
+        },
+        "Settings": {
+            "type": "object",
+            "properties": {
+                "password_min_length": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "password_require_lower": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "password_require_number": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "password_require_symbol": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "password_require_upper": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "require_mfa": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "Stats": {
+            "type": "object",
+            "properties": {
+                "active_api_keys": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "active_sessions": {
+                    "type": "integer",
+                    "example": 31
+                },
+                "logins_last_30_days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DailyLogins"
+                    }
+                },
+                "pending_invitations": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "roles": {
+                    "type": "integer",
+                    "example": 6
+                },
+                "users": {
+                    "type": "object",
+                    "properties": {
+                        "active": {
+                            "type": "integer",
+                            "example": 52
+                        },
+                        "disabled": {
+                            "type": "integer",
+                            "example": 5
+                        },
+                        "locked": {
+                            "type": "integer",
+                            "example": 1
+                        },
+                        "mfa_enabled": {
+                            "type": "integer",
+                            "example": 20
+                        },
+                        "total": {
+                            "type": "integer",
+                            "example": 57
+                        }
                     }
                 }
             }
@@ -2601,12 +4708,19 @@ const docTemplate = `{
                     "type": "string",
                     "example": "NeoSoft Technologies"
                 },
+                "settings": {
+                    "$ref": "#/definitions/Settings"
+                },
                 "status": {
                     "type": "string",
                     "example": "active"
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 2
                 }
             }
         },
@@ -2635,6 +4749,9 @@ const docTemplate = `{
                 "expires_in": {
                     "type": "integer",
                     "example": 900
+                },
+                "mfa_setup_required": {
+                    "type": "boolean"
                 },
                 "refresh_expires_in": {
                     "type": "integer",
@@ -2690,15 +4807,35 @@ const docTemplate = `{
         },
         "UpdateTenantRequest": {
             "type": "object",
-            "required": [
-                "name"
-            ],
             "properties": {
                 "name": {
                     "type": "string",
                     "maxLength": 200,
                     "minLength": 2,
                     "example": "NeoSoft Technologies Ltd"
+                },
+                "password_min_length": {
+                    "type": "integer",
+                    "maximum": 128,
+                    "minimum": 8,
+                    "example": 12
+                },
+                "password_require_lower": {
+                    "type": "boolean"
+                },
+                "password_require_number": {
+                    "type": "boolean"
+                },
+                "password_require_symbol": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "password_require_upper": {
+                    "type": "boolean"
+                },
+                "require_mfa": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -2741,6 +4878,12 @@ const docTemplate = `{
                 "last_login_at": {
                     "type": "string"
                 },
+                "locked": {
+                    "type": "boolean"
+                },
+                "mfa_enabled": {
+                    "type": "boolean"
+                },
                 "roles": {
                     "type": "array",
                     "items": {
@@ -2753,6 +4896,10 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "version": {
+                    "type": "string",
+                    "example": "v3.1"
                 }
             }
         },
@@ -2787,11 +4934,20 @@ const docTemplate = `{
                 },
                 "is_platform_admin": {
                     "type": "boolean"
+                },
+                "mfa_enabled": {
+                    "type": "boolean"
                 }
             }
         }
     },
     "securityDefinitions": {
+        "ApiKeyAuth": {
+            "description": "Organization API key (umk_...)",
+            "type": "apiKey",
+            "name": "X-API-Key",
+            "in": "header"
+        },
         "BearerAuth": {
             "description": "\"Bearer \u003caccess_token\u003e\" from /auth/login",
             "type": "apiKey",
@@ -2808,7 +4964,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "Multi-Tenant User Management API",
-	Description:      "Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions) and audit logs.\nTenant isolation: the organization is always taken from the token; resources of other organizations return 404.\nErrors use one envelope: {\"error\": {\"code\", \"message\", \"details\", \"request_id\"}}. 401 = not authenticated, 403 = authenticated but not allowed.",
+	Description:      "Multi-tenant user management with tenant-scoped JWT auth, rotating refresh tokens, RBAC (resource:action permissions), 2FA, invitations, API keys and audit logs.\nTenant isolation: the organization is always taken from the token; resources of other organizations return 404.\nErrors use one envelope: {\"error\": {\"code\", \"message\", \"details\", \"request_id\"}}. 401 = not authenticated, 403 = authenticated but not allowed.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

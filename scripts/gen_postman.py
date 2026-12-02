@@ -5,7 +5,7 @@ Usage: python3 scripts/gen_postman.py
 
 * One folder per Swagger tag, requests named by their summary.
 * Example request bodies are built from the schema examples.
-* "Login" / "Refresh" / "Switch organization" requests store the
+* "Login" / "Complete login with a 2FA code" / "Refresh" requests store the
   returned tokens in collection variables, so every other request works
   immediately (collection-level Bearer auth uses {{accessToken}}).
 """
@@ -25,11 +25,13 @@ if (d && d.access_token) {
   pm.collectionVariables.set('refreshToken', d.refresh_token);
   console.log('Saved tokens for', d.user && d.user.email, d.tenant ? '@ ' + d.tenant.code : '(platform)');
 }
+if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }
 """.strip().splitlines()
 
 OVERRIDES = {  # nicer default bodies for the most used requests
     ("post", "/auth/login"): {"email": "owner@neosofttech.test", "password": "Passw0rd!", "tenant_code": "neosofttech"},
     ("post", "/auth/refresh"): {"refresh_token": "{{refreshToken}}"},
+    ("post", "/auth/login/mfa"): {"mfa_token": "{{mfaToken}}", "code": "123456"},
     ("post", "/auth/switch-tenant"): {"tenant_code": "airtel"},
 }
 
@@ -94,11 +96,14 @@ for path, methods in spec["paths"].items():
             item["request"]["body"] = body
         if not op.get("security"):
             item["request"]["auth"] = {"type": "noauth"}
-        if path in ("/auth/login", "/auth/refresh", "/auth/switch-tenant"):
+        elif any("ApiKeyAuth" in s for s in op["security"]) and not any("BearerAuth" in s for s in op["security"]):
+            item["request"]["auth"] = {"type": "apikey", "apikey": [{"key": "key", "value": "X-API-Key"}, {"key": "value", "value": "{{apiKey}}"}]}
+        if path in ("/auth/login", "/auth/login/mfa", "/auth/refresh", "/auth/switch-tenant"):
             item["event"] = [{"listen": "test", "script": {"type": "text/javascript", "exec": SAVE_TOKENS}}]
         folders.setdefault(tag, []).append(item)
 
-order = ["Auth", "Me", "Organization", "Users", "Roles", "Role assignments", "Permissions", "Audit logs", "Platform"]
+order = ["Auth", "Me", "Organization", "Users", "Roles", "Role assignments", "Permissions", "Invitations",
+         "API keys", "Audit logs", "Platform"]
 collection = {
     "info": {
         "name": spec["info"]["title"],
@@ -112,6 +117,8 @@ collection = {
         {"key": "baseUrl", "value": "http://localhost:8080"},
         {"key": "accessToken", "value": ""},
         {"key": "refreshToken", "value": ""},
+        {"key": "mfaToken", "value": ""},
+        {"key": "apiKey", "value": ""},
     ],
     "item": [{"name": t, "item": folders[t]} for t in sorted(folders, key=lambda t: order.index(t) if t in order else 99)],
 }

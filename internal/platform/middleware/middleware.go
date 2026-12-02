@@ -1,6 +1,6 @@
 // Package middleware contains cross-cutting HTTP middleware: request ids,
 // structured access logs, panic recovery, security headers, CORS, body size
-// limits, Prometheus metrics and rate limiting.
+// limits, Prometheus metrics, rate limiting and idempotency keys.
 package middleware
 
 import (
@@ -112,8 +112,8 @@ func CORS(origins []string) gin.HandlerFunc {
 			h.Set("Vary", "Origin")
 			h.Set("Access-Control-Allow-Credentials", "true")
 			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-ID")
-			h.Set("Access-Control-Expose-Headers", "X-Request-ID, X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After")
+			h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key, X-Request-ID, If-Match, Idempotency-Key")
+			h.Set("Access-Control-Expose-Headers", "ETag, X-Request-ID, X-RateLimit-Limit, X-RateLimit-Remaining, Retry-After, Idempotent-Replayed")
 			h.Set("Access-Control-Max-Age", "600")
 		}
 		if c.Request.Method == http.MethodOptions {
