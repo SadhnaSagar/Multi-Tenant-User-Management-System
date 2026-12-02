@@ -95,7 +95,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_apikey_CreatedKeyDTO"
+                            "$ref": "#/definitions/DataResponse-controller_CreatedKeyDTO"
                         }
                     },
                     "403": {
@@ -213,7 +213,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/CursorResponse-internal_audit_LogDTO"
+                            "$ref": "#/definitions/CursorResponse-controller_LogDTO"
                         }
                     },
                     "401": {
@@ -313,7 +313,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_invitation_AcceptResult"
+                            "$ref": "#/definitions/DataResponse-controller_AcceptResult"
                         }
                     },
                     "400": {
@@ -348,7 +348,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_invitation_PreviewDTO"
+                            "$ref": "#/definitions/DataResponse-controller_PreviewDTO"
                         }
                     },
                     "400": {
@@ -388,7 +388,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_LoginResponse"
+                            "$ref": "#/definitions/DataResponse-controller_LoginResponse"
                         }
                     },
                     "400": {
@@ -692,7 +692,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_CheckResponse"
+                            "$ref": "#/definitions/DataResponse-controller_CheckResponse"
                         }
                     }
                 }
@@ -791,7 +791,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_invitation_InvitationDTO"
+                            "$ref": "#/definitions/DataResponse-controller_InvitationDTO"
                         }
                     },
                     "403": {
@@ -882,7 +882,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_invitation_InvitationDTO"
+                            "$ref": "#/definitions/DataResponse-controller_InvitationDTO"
                         }
                     },
                     "404": {
@@ -913,7 +913,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_MeResponse"
+                            "$ref": "#/definitions/DataResponse-controller_MeResponse"
                         }
                     },
                     "401": {
@@ -1035,7 +1035,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_MFAEnableResponse"
+                            "$ref": "#/definitions/DataResponse-controller_MFAEnableResponse"
                         }
                     },
                     "400": {
@@ -1066,7 +1066,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_MFASetupResponse"
+                            "$ref": "#/definitions/DataResponse-controller_MFASetupResponse"
                         }
                     },
                     "409": {
@@ -1169,7 +1169,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-array_internal_auth_SessionDTO"
+                            "$ref": "#/definitions/DataResponse-array_controller_SessionDTO"
                         }
                     }
                 }
@@ -1199,7 +1199,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_RevokedCount"
+                            "$ref": "#/definitions/DataResponse-controller_RevokedCount"
                         }
                     }
                 }
@@ -1260,7 +1260,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-array_internal_role_PermissionDTO"
+                            "$ref": "#/definitions/DataResponse-array_controller_PermissionDTO"
                         }
                     },
                     "403": {
@@ -1322,7 +1322,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/CursorResponse-internal_audit_LogDTO"
+                            "$ref": "#/definitions/CursorResponse-controller_LogDTO"
                         }
                     },
                     "403": {
@@ -1421,7 +1421,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_tenant_CreateResult"
+                            "$ref": "#/definitions/DataResponse-controller_CreateResult"
                         }
                     },
                     "400": {
@@ -1629,7 +1629,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/PageResponse-internal_user_AccountDTO"
+                            "$ref": "#/definitions/PageResponse-controller_AccountDTO"
                         }
                     },
                     "403": {
@@ -1880,7 +1880,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/PageResponse-internal_role_RoleDTO"
+                            "$ref": "#/definitions/PageResponse-controller_RoleDTO"
                         }
                     },
                     "403": {
@@ -1978,7 +1978,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_role_Matrix"
+                            "$ref": "#/definitions/DataResponse-controller_Matrix"
                         }
                     }
                 }
@@ -2366,7 +2366,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_tenant_Stats"
+                            "$ref": "#/definitions/DataResponse-controller_Stats"
                         }
                     }
                 }
@@ -2432,7 +2432,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/PageResponse-internal_user_UserDTO"
+                            "$ref": "#/definitions/PageResponse-controller_UserDTO"
                         }
                     },
                     "401": {
@@ -2596,7 +2596,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_invitation_ImportReport"
+                            "$ref": "#/definitions/DataResponse-controller_ImportReport"
                         }
                     },
                     "400": {
@@ -3005,7 +3005,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-array_internal_auth_SessionDTO"
+                            "$ref": "#/definitions/DataResponse-array_controller_SessionDTO"
                         }
                     },
                     "403": {
@@ -3049,7 +3049,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/DataResponse-internal_auth_RevokedCount"
+                            "$ref": "#/definitions/DataResponse-controller_RevokedCount"
                         }
                     },
                     "403": {
@@ -3442,7 +3442,7 @@ const docTemplate = `{
                 }
             }
         },
-        "CursorResponse-internal_audit_LogDTO": {
+        "CursorResponse-controller_LogDTO": {
             "type": "object",
             "properties": {
                 "data": {
@@ -3533,24 +3533,24 @@ const docTemplate = `{
                 }
             }
         },
-        "DataResponse-array_internal_auth_SessionDTO": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/SessionDTO"
-                    }
-                }
-            }
-        },
-        "DataResponse-array_internal_role_PermissionDTO": {
+        "DataResponse-array_controller_PermissionDTO": {
             "type": "object",
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/PermissionDTO"
+                    }
+                }
+            }
+        },
+        "DataResponse-array_controller_SessionDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SessionDTO"
                     }
                 }
             }
@@ -3566,63 +3566,7 @@ const docTemplate = `{
                 }
             }
         },
-        "DataResponse-internal_apikey_CreatedKeyDTO": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/CreatedKeyDTO"
-                }
-            }
-        },
-        "DataResponse-internal_auth_CheckResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/CheckResponse"
-                }
-            }
-        },
-        "DataResponse-internal_auth_LoginResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/LoginResponse"
-                }
-            }
-        },
-        "DataResponse-internal_auth_MFAEnableResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/MFAEnableResponse"
-                }
-            }
-        },
-        "DataResponse-internal_auth_MFASetupResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/MFASetupResponse"
-                }
-            }
-        },
-        "DataResponse-internal_auth_MeResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/MeResponse"
-                }
-            }
-        },
-        "DataResponse-internal_auth_RevokedCount": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/RevokedCount"
-                }
-            }
-        },
-        "DataResponse-internal_invitation_AcceptResult": {
+        "DataResponse-controller_AcceptResult": {
             "type": "object",
             "properties": {
                 "data": {
@@ -3630,39 +3574,15 @@ const docTemplate = `{
                 }
             }
         },
-        "DataResponse-internal_invitation_ImportReport": {
+        "DataResponse-controller_CheckResponse": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/ImportReport"
+                    "$ref": "#/definitions/CheckResponse"
                 }
             }
         },
-        "DataResponse-internal_invitation_InvitationDTO": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/InvitationDTO"
-                }
-            }
-        },
-        "DataResponse-internal_invitation_PreviewDTO": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/PreviewDTO"
-                }
-            }
-        },
-        "DataResponse-internal_role_Matrix": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/Matrix"
-                }
-            }
-        },
-        "DataResponse-internal_tenant_CreateResult": {
+        "DataResponse-controller_CreateResult": {
             "type": "object",
             "properties": {
                 "data": {
@@ -3670,7 +3590,87 @@ const docTemplate = `{
                 }
             }
         },
-        "DataResponse-internal_tenant_Stats": {
+        "DataResponse-controller_CreatedKeyDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/CreatedKeyDTO"
+                }
+            }
+        },
+        "DataResponse-controller_ImportReport": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/ImportReport"
+                }
+            }
+        },
+        "DataResponse-controller_InvitationDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/InvitationDTO"
+                }
+            }
+        },
+        "DataResponse-controller_LoginResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/LoginResponse"
+                }
+            }
+        },
+        "DataResponse-controller_MFAEnableResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/MFAEnableResponse"
+                }
+            }
+        },
+        "DataResponse-controller_MFASetupResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/MFASetupResponse"
+                }
+            }
+        },
+        "DataResponse-controller_Matrix": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/Matrix"
+                }
+            }
+        },
+        "DataResponse-controller_MeResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/MeResponse"
+                }
+            }
+        },
+        "DataResponse-controller_PreviewDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/PreviewDTO"
+                }
+            }
+        },
+        "DataResponse-controller_RevokedCount": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/RevokedCount"
+                }
+            }
+        },
+        "DataResponse-controller_Stats": {
             "type": "object",
             "properties": {
                 "data": {
@@ -4241,21 +4241,7 @@ const docTemplate = `{
                 }
             }
         },
-        "PageResponse-internal_role_RoleDTO": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/RoleDTO"
-                    }
-                },
-                "pagination": {
-                    "$ref": "#/definitions/Pagination"
-                }
-            }
-        },
-        "PageResponse-internal_user_AccountDTO": {
+        "PageResponse-controller_AccountDTO": {
             "type": "object",
             "properties": {
                 "data": {
@@ -4269,7 +4255,21 @@ const docTemplate = `{
                 }
             }
         },
-        "PageResponse-internal_user_UserDTO": {
+        "PageResponse-controller_RoleDTO": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RoleDTO"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/Pagination"
+                }
+            }
+        },
+        "PageResponse-controller_UserDTO": {
             "type": "object",
             "properties": {
                 "data": {

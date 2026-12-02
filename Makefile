@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 ENV := set -a; [ -f .env ] && . ./.env; set +a;
 
-SWAG_FLAGS := -g cmd/api/main.go -o docs/swagger --parseInternal --parseDependency --parseDepth 3 --useStructName --outputTypes go,json,yaml
+SWAG_FLAGS := -g main.go -o docs/swagger --parseDependency --parseDepth 3 --useStructName --outputTypes go,json,yaml
 
 ## help: list targets
 help:
@@ -31,27 +31,27 @@ deps:
 
 ## run: run the API locally (needs `make deps` and a .env file)
 run:
-	@$(ENV) go run ./cmd/api serve
+	@$(ENV) go run . serve
 
 ## migrate-up: apply database migrations
 migrate-up:
-	@$(ENV) go run ./cmd/api migrate up
+	@$(ENV) go run . migrate up
 
 ## migrate-down: roll back the last migration
 migrate-down:
-	@$(ENV) go run ./cmd/api migrate down
+	@$(ENV) go run . migrate down
 
 ## seed: load demo organizations and users
 seed:
-	@$(ENV) go run ./cmd/api seed
+	@$(ENV) go run . seed
 
 ## build: compile the API binary into bin/
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/api ./cmd/api
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/api .
 
 ## test: unit tests
 test:
-	go test -race -count=1 ./internal/...
+	go test -race -count=1 ./...
 
 ## test-integration: integration tests against real Postgres/Redis (Docker required)
 test-integration:
@@ -59,7 +59,7 @@ test-integration:
 
 ## cover: combined coverage report (coverage.html)
 cover:
-	go test -count=1 -tags=integration -coverpkg=./internal/... -coverprofile=coverage.out ./internal/... ./tests/integration/...
+	go test -count=1 -tags=integration -coverpkg=./... -coverprofile=coverage.out ./... ./tests/integration/...
 	go tool cover -func=coverage.out | tail -1
 	go tool cover -html=coverage.out -o coverage.html
 

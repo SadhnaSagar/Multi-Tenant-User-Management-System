@@ -33,13 +33,13 @@ import (
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/app"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/config"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/cache"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/database"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/mailer"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/seed"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/migrations"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/config"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/db"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/model"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/router"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/seed"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/utils/cache"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/utils/mailer"
 )
 
 const demoPassword = "Passw0rd!"
@@ -92,11 +92,11 @@ func setup(m *testing.M) (int, error) {
 	}
 
 	cfg := testConfig(dbURL, redisAddr)
-	if err := database.Migrate(migrations.FS, cfg.Database.URL, "up"); err != nil {
+	if err := db.Migrate(db.FS, cfg.Database.URL, "up"); err != nil {
 		return 0, err
 	}
 	var err error
-	if pool, err = database.Connect(ctx, cfg.Database); err != nil {
+	if pool, err = model.Connect(ctx, cfg.Database); err != nil {
 		return 0, err
 	}
 	defer pool.Close()
@@ -114,7 +114,7 @@ func setup(m *testing.M) (int, error) {
 		return 0, fmt.Errorf("seed: %w", err)
 	}
 	mail = mailer.NewMemory()
-	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Mailer: mail, Logger: log})
+	a, err := router.New(router.Deps{Config: cfg, Pool: pool, Redis: rdb, Mailer: mail, Logger: log})
 	if err != nil {
 		return 0, err
 	}

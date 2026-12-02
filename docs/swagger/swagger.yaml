@@ -265,7 +265,7 @@ definitions:
         example: active
         type: string
     type: object
-  CursorResponse-internal_audit_LogDTO:
+  CursorResponse-controller_LogDTO:
     properties:
       data:
         items:
@@ -324,18 +324,18 @@ definitions:
           $ref: '#/definitions/RoleDTO'
         type: array
     type: object
-  DataResponse-array_internal_auth_SessionDTO:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/SessionDTO'
-        type: array
-    type: object
-  DataResponse-array_internal_role_PermissionDTO:
+  DataResponse-array_controller_PermissionDTO:
     properties:
       data:
         items:
           $ref: '#/definitions/PermissionDTO'
+        type: array
+    type: object
+  DataResponse-array_controller_SessionDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/SessionDTO'
         type: array
     type: object
   DataResponse-array_string:
@@ -345,72 +345,72 @@ definitions:
           type: string
         type: array
     type: object
-  DataResponse-internal_apikey_CreatedKeyDTO:
-    properties:
-      data:
-        $ref: '#/definitions/CreatedKeyDTO'
-    type: object
-  DataResponse-internal_auth_CheckResponse:
-    properties:
-      data:
-        $ref: '#/definitions/CheckResponse'
-    type: object
-  DataResponse-internal_auth_LoginResponse:
-    properties:
-      data:
-        $ref: '#/definitions/LoginResponse'
-    type: object
-  DataResponse-internal_auth_MFAEnableResponse:
-    properties:
-      data:
-        $ref: '#/definitions/MFAEnableResponse'
-    type: object
-  DataResponse-internal_auth_MFASetupResponse:
-    properties:
-      data:
-        $ref: '#/definitions/MFASetupResponse'
-    type: object
-  DataResponse-internal_auth_MeResponse:
-    properties:
-      data:
-        $ref: '#/definitions/MeResponse'
-    type: object
-  DataResponse-internal_auth_RevokedCount:
-    properties:
-      data:
-        $ref: '#/definitions/RevokedCount'
-    type: object
-  DataResponse-internal_invitation_AcceptResult:
+  DataResponse-controller_AcceptResult:
     properties:
       data:
         $ref: '#/definitions/AcceptResult'
     type: object
-  DataResponse-internal_invitation_ImportReport:
+  DataResponse-controller_CheckResponse:
     properties:
       data:
-        $ref: '#/definitions/ImportReport'
+        $ref: '#/definitions/CheckResponse'
     type: object
-  DataResponse-internal_invitation_InvitationDTO:
-    properties:
-      data:
-        $ref: '#/definitions/InvitationDTO'
-    type: object
-  DataResponse-internal_invitation_PreviewDTO:
-    properties:
-      data:
-        $ref: '#/definitions/PreviewDTO'
-    type: object
-  DataResponse-internal_role_Matrix:
-    properties:
-      data:
-        $ref: '#/definitions/Matrix'
-    type: object
-  DataResponse-internal_tenant_CreateResult:
+  DataResponse-controller_CreateResult:
     properties:
       data:
         $ref: '#/definitions/CreateResult'
     type: object
-  DataResponse-internal_tenant_Stats:
+  DataResponse-controller_CreatedKeyDTO:
+    properties:
+      data:
+        $ref: '#/definitions/CreatedKeyDTO'
+    type: object
+  DataResponse-controller_ImportReport:
+    properties:
+      data:
+        $ref: '#/definitions/ImportReport'
+    type: object
+  DataResponse-controller_InvitationDTO:
+    properties:
+      data:
+        $ref: '#/definitions/InvitationDTO'
+    type: object
+  DataResponse-controller_LoginResponse:
+    properties:
+      data:
+        $ref: '#/definitions/LoginResponse'
+    type: object
+  DataResponse-controller_MFAEnableResponse:
+    properties:
+      data:
+        $ref: '#/definitions/MFAEnableResponse'
+    type: object
+  DataResponse-controller_MFASetupResponse:
+    properties:
+      data:
+        $ref: '#/definitions/MFASetupResponse'
+    type: object
+  DataResponse-controller_Matrix:
+    properties:
+      data:
+        $ref: '#/definitions/Matrix'
+    type: object
+  DataResponse-controller_MeResponse:
+    properties:
+      data:
+        $ref: '#/definitions/MeResponse'
+    type: object
+  DataResponse-controller_PreviewDTO:
+    properties:
+      data:
+        $ref: '#/definitions/PreviewDTO'
+    type: object
+  DataResponse-controller_RevokedCount:
+    properties:
+      data:
+        $ref: '#/definitions/RevokedCount'
+    type: object
+  DataResponse-controller_Stats:
     properties:
       data:
         $ref: '#/definitions/Stats'
@@ -802,16 +802,7 @@ definitions:
       pagination:
         $ref: '#/definitions/Pagination'
     type: object
-  PageResponse-internal_role_RoleDTO:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/RoleDTO'
-        type: array
-      pagination:
-        $ref: '#/definitions/Pagination'
-    type: object
-  PageResponse-internal_user_AccountDTO:
+  PageResponse-controller_AccountDTO:
     properties:
       data:
         items:
@@ -820,7 +811,16 @@ definitions:
       pagination:
         $ref: '#/definitions/Pagination'
     type: object
-  PageResponse-internal_user_UserDTO:
+  PageResponse-controller_RoleDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/RoleDTO'
+        type: array
+      pagination:
+        $ref: '#/definitions/Pagination'
+    type: object
+  PageResponse-controller_UserDTO:
     properties:
       data:
         items:
@@ -1346,7 +1346,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/DataResponse-internal_apikey_CreatedKeyDTO'
+            $ref: '#/definitions/DataResponse-controller_CreatedKeyDTO'
         "403":
           description: PRIVILEGE_ESCALATION
           schema:
@@ -1420,7 +1420,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/CursorResponse-internal_audit_LogDTO'
+            $ref: '#/definitions/CursorResponse-controller_LogDTO'
         "401":
           description: Unauthorized
           schema:
@@ -1484,7 +1484,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_invitation_PreviewDTO'
+            $ref: '#/definitions/DataResponse-controller_PreviewDTO'
         "400":
           description: invalid/expired
           schema:
@@ -1512,7 +1512,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_invitation_AcceptResult'
+            $ref: '#/definitions/DataResponse-controller_AcceptResult'
         "400":
           description: invalid/expired link or WEAK_PASSWORD
           schema:
@@ -1542,7 +1542,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_LoginResponse'
+            $ref: '#/definitions/DataResponse-controller_LoginResponse'
         "400":
           description: Bad Request
           schema:
@@ -1737,7 +1737,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_CheckResponse'
+            $ref: '#/definitions/DataResponse-controller_CheckResponse'
       security:
       - BearerAuth: []
       - ApiKeyAuth: []
@@ -1799,7 +1799,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/DataResponse-internal_invitation_InvitationDTO'
+            $ref: '#/definitions/DataResponse-controller_InvitationDTO'
         "403":
           description: FORBIDDEN or PRIVILEGE_ESCALATION
           schema:
@@ -1855,7 +1855,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_invitation_InvitationDTO'
+            $ref: '#/definitions/DataResponse-controller_InvitationDTO'
         "404":
           description: Not Found
           schema:
@@ -1876,7 +1876,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_MeResponse'
+            $ref: '#/definitions/DataResponse-controller_MeResponse'
         "401":
           description: Unauthorized
           schema:
@@ -1953,7 +1953,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_MFAEnableResponse'
+            $ref: '#/definitions/DataResponse-controller_MFAEnableResponse'
         "400":
           description: Bad Request
           schema:
@@ -1973,7 +1973,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_MFASetupResponse'
+            $ref: '#/definitions/DataResponse-controller_MFASetupResponse'
         "409":
           description: Conflict
           schema:
@@ -2042,7 +2042,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_RevokedCount'
+            $ref: '#/definitions/DataResponse-controller_RevokedCount'
       security:
       - BearerAuth: []
       summary: Log out everywhere
@@ -2055,7 +2055,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-array_internal_auth_SessionDTO'
+            $ref: '#/definitions/DataResponse-array_controller_SessionDTO'
       security:
       - BearerAuth: []
       summary: My active sessions (devices)
@@ -2090,7 +2090,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-array_internal_role_PermissionDTO'
+            $ref: '#/definitions/DataResponse-array_controller_PermissionDTO'
         "403":
           description: Forbidden
           schema:
@@ -2130,7 +2130,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/CursorResponse-internal_audit_LogDTO'
+            $ref: '#/definitions/CursorResponse-controller_LogDTO'
         "403":
           description: Forbidden
           schema:
@@ -2194,7 +2194,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/DataResponse-internal_tenant_CreateResult'
+            $ref: '#/definitions/DataResponse-controller_CreateResult'
         "400":
           description: Bad Request
           schema:
@@ -2326,7 +2326,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_user_AccountDTO'
+            $ref: '#/definitions/PageResponse-controller_AccountDTO'
         "403":
           description: Forbidden
           schema:
@@ -2480,7 +2480,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_role_RoleDTO'
+            $ref: '#/definitions/PageResponse-controller_RoleDTO'
         "403":
           description: Forbidden
           schema:
@@ -2720,7 +2720,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_role_Matrix'
+            $ref: '#/definitions/DataResponse-controller_Matrix'
       security:
       - BearerAuth: []
       - ApiKeyAuth: []
@@ -2786,7 +2786,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_tenant_Stats'
+            $ref: '#/definitions/DataResponse-controller_Stats'
       security:
       - BearerAuth: []
       - ApiKeyAuth: []
@@ -2829,7 +2829,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_user_UserDTO'
+            $ref: '#/definitions/PageResponse-controller_UserDTO'
         "401":
           description: Unauthorized
           schema:
@@ -3135,7 +3135,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_RevokedCount'
+            $ref: '#/definitions/DataResponse-controller_RevokedCount'
         "403":
           description: Forbidden
           schema:
@@ -3162,7 +3162,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-array_internal_auth_SessionDTO'
+            $ref: '#/definitions/DataResponse-array_controller_SessionDTO'
         "403":
           description: Forbidden
           schema:
@@ -3224,7 +3224,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_invitation_ImportReport'
+            $ref: '#/definitions/DataResponse-controller_ImportReport'
         "400":
           description: Bad Request
           schema:
