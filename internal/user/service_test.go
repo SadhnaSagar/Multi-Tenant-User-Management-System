@@ -18,9 +18,16 @@ type fakeRepo struct {
 	Repository
 	isOwner  bool
 	owners   int32
-	tenant   dbgen.Tenant
 	deleted  bool
 	existing bool
+	member   bool
+}
+
+func (f *fakeRepo) GetMembership(context.Context, dbgen.GetMembershipParams) (dbgen.TenantMembership, error) {
+	if f.member {
+		return dbgen.TenantMembership{}, nil
+	}
+	return dbgen.TenantMembership{}, pgx.ErrNoRows
 }
 
 func (f *fakeRepo) GetMembershipForUpdate(context.Context, dbgen.GetMembershipForUpdateParams) (dbgen.TenantMembership, error) {
@@ -39,9 +46,6 @@ func (f *fakeRepo) RevokeTenantUserSessions(context.Context, dbgen.RevokeTenantU
 	return []uuid.UUID{uuid.New()}, nil
 }
 func (f *fakeRepo) InsertAuditLog(context.Context, dbgen.InsertAuditLogParams) error { return nil }
-func (f *fakeRepo) GetTenantByID(context.Context, uuid.UUID) (dbgen.Tenant, error) {
-	return f.tenant, nil
-}
 func (f *fakeRepo) GetUserByEmail(context.Context, string) (dbgen.User, error) {
 	if f.existing {
 		return dbgen.User{ID: uuid.New()}, nil
@@ -108,20 +112,20 @@ func TestDelete_RevokesSessionsAndInvalidatesCache(t *testing.T) {
 	}
 }
 
-func TestCreate_EnforcesTenantPasswordPolicy(t *testing.T) {
-	r := &fakeRepo{tenant: dbgen.Tenant{PasswordMinLength: 14, PasswordRequireSymbol: true}}
+func TestCreate_EnforcesPasswordPolicy(t *testing.T) {
+	r := &fakeRepo{}
 	svc, _ := newSvc(r)
-	_, err := svc.Create(context.Background(), principal(), CreateInput{Email: "a@b.test", FullName: "A", Password: "Passw0rd1234"})
+	_, err := svc.Create(context.Background(), principal(), CreateInput{Email: "a@b.test", FullName: "A", Password: "short"})
 	if code(err) != apperr.CodeWeakPassword {
 		t.Fatalf("expected WEAK_PASSWORD, got %v", err)
 	}
 }
 
-func TestCreate_ExistingAccountMustBeInvited(t *testing.T) {
-	r := &fakeRepo{tenant: dbgen.Tenant{PasswordMinLength: 8}, existing: true}
+func TestCreate_ExistingMemberIsConflict(t *testing.T) {
+	r := &fakeRepo{existing: true, member: true}
 	svc, _ := newSvc(r)
-	_, err := svc.Create(context.Background(), principal(), CreateInput{Email: "a@b.test", FullName: "A", Password: "Passw0rd!x"})
-	if code(err) != "EMAIL_TAKEN" {
-		t.Fatalf("expected EMAIL_TAKEN, got %v", err)
+	_, err := svc.Create(context.Background(), principal(), CreateInput{Email: "a@b.test", FullName: "A"})
+	if code(err) != "ALREADY_MEMBER" {
+		t.Fatalf("expected ALREADY_MEMBER, got %v", err)
 	}
 }

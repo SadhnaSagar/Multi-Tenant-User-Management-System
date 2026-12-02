@@ -66,7 +66,7 @@ const createUser = `-- name: CreateUser :one
 
 INSERT INTO users (email, full_name, password_hash, is_platform_admin)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at
+RETURNING id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -94,49 +94,16 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const deleteUserBackupCodes = `-- name: DeleteUserBackupCodes :exec
-DELETE FROM user_backup_codes WHERE user_id = $1
-`
-
-func (q *Queries) DeleteUserBackupCodes(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteUserBackupCodes, userID)
-	return err
-}
-
-const disableUserMFA = `-- name: DisableUserMFA :exec
-UPDATE users SET mfa_enabled = false, mfa_secret_enc = NULL, version = version + 1 WHERE id = $1
-`
-
-func (q *Queries) DisableUserMFA(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, disableUserMFA, id)
-	return err
-}
-
-const enableUserMFA = `-- name: EnableUserMFA :exec
-UPDATE users SET mfa_enabled = true, version = version + 1 WHERE id = $1
-`
-
-func (q *Queries) EnableUserMFA(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, enableUserMFA, id)
-	return err
-}
-
 const getMembership = `-- name: GetMembership :one
-SELECT tenant_id, user_id, status, created_by, deleted_at, version, created_at, updated_at FROM tenant_memberships
+SELECT tenant_id, user_id, status, created_by, deleted_at, created_at, updated_at FROM tenant_memberships
 WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
 `
 
@@ -154,7 +121,6 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (T
 		&i.Status,
 		&i.CreatedBy,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -162,7 +128,7 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (T
 }
 
 const getMembershipForUpdate = `-- name: GetMembershipForUpdate :one
-SELECT tenant_id, user_id, status, created_by, deleted_at, version, created_at, updated_at FROM tenant_memberships
+SELECT tenant_id, user_id, status, created_by, deleted_at, created_at, updated_at FROM tenant_memberships
 WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
 FOR UPDATE
 `
@@ -181,7 +147,6 @@ func (q *Queries) GetMembershipForUpdate(ctx context.Context, arg GetMembershipF
 		&i.Status,
 		&i.CreatedBy,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -227,47 +192,8 @@ func (q *Queries) GetPrincipalState(ctx context.Context, arg GetPrincipalStatePa
 	return i, err
 }
 
-const getStrictestPasswordPolicy = `-- name: GetStrictestPasswordPolicy :one
-SELECT
-    COALESCE(max(t.password_min_length), 8)::int        AS min_length,
-    COALESCE(bool_or(t.password_require_upper), false)::bool  AS require_upper,
-    COALESCE(bool_or(t.password_require_lower), false)::bool  AS require_lower,
-    COALESCE(bool_or(t.password_require_number), false)::bool AS require_number,
-    COALESCE(bool_or(t.password_require_symbol), false)::bool AS require_symbol,
-    COALESCE(bool_or(t.require_mfa), false)::bool             AS require_mfa
-FROM tenant_memberships m
-JOIN tenants t ON t.id = m.tenant_id
-WHERE m.user_id = $1 AND m.deleted_at IS NULL
-`
-
-type GetStrictestPasswordPolicyRow struct {
-	MinLength     int32 `json:"min_length"`
-	RequireUpper  bool  `json:"require_upper"`
-	RequireLower  bool  `json:"require_lower"`
-	RequireNumber bool  `json:"require_number"`
-	RequireSymbol bool  `json:"require_symbol"`
-	RequireMfa    bool  `json:"require_mfa"`
-}
-
-// A user's password is shared by every tenant they belong to, so the
-// strictest policy among those tenants applies.
-func (q *Queries) GetStrictestPasswordPolicy(ctx context.Context, userID uuid.UUID) (GetStrictestPasswordPolicyRow, error) {
-	row := q.db.QueryRow(ctx, getStrictestPasswordPolicy, userID)
-	var i GetStrictestPasswordPolicyRow
-	err := row.Scan(
-		&i.MinLength,
-		&i.RequireUpper,
-		&i.RequireLower,
-		&i.RequireNumber,
-		&i.RequireSymbol,
-		&i.RequireMfa,
-	)
-	return i, err
-}
-
 const getTenantUser = `-- name: GetTenantUser :one
-SELECT u.id, u.email, u.full_name, u.mfa_enabled, u.last_login_at, u.locked_until,
-       u.version AS user_version, m.status, m.version AS membership_version,
+SELECT u.id, u.email, u.full_name, u.last_login_at, m.status,
        m.created_at AS joined_at, m.updated_at
 FROM tenant_memberships m
 JOIN users u ON u.id = m.user_id
@@ -281,17 +207,13 @@ type GetTenantUserParams struct {
 }
 
 type GetTenantUserRow struct {
-	ID                uuid.UUID  `json:"id"`
-	Email             string     `json:"email"`
-	FullName          string     `json:"full_name"`
-	MfaEnabled        bool       `json:"mfa_enabled"`
-	LastLoginAt       *time.Time `json:"last_login_at"`
-	LockedUntil       *time.Time `json:"locked_until"`
-	UserVersion       int32      `json:"user_version"`
-	Status            string     `json:"status"`
-	MembershipVersion int32      `json:"membership_version"`
-	JoinedAt          time.Time  `json:"joined_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	ID          uuid.UUID  `json:"id"`
+	Email       string     `json:"email"`
+	FullName    string     `json:"full_name"`
+	LastLoginAt *time.Time `json:"last_login_at"`
+	Status      string     `json:"status"`
+	JoinedAt    time.Time  `json:"joined_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) GetTenantUser(ctx context.Context, arg GetTenantUserParams) (GetTenantUserRow, error) {
@@ -301,12 +223,8 @@ func (q *Queries) GetTenantUser(ctx context.Context, arg GetTenantUserParams) (G
 		&i.ID,
 		&i.Email,
 		&i.FullName,
-		&i.MfaEnabled,
 		&i.LastLoginAt,
-		&i.LockedUntil,
-		&i.UserVersion,
 		&i.Status,
-		&i.MembershipVersion,
 		&i.JoinedAt,
 		&i.UpdatedAt,
 	)
@@ -314,7 +232,7 @@ func (q *Queries) GetTenantUser(ctx context.Context, arg GetTenantUserParams) (G
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at FROM users WHERE email = $1 AND deleted_at IS NULL
+SELECT id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at FROM users WHERE email = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -327,14 +245,8 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -342,7 +254,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL
+SELECT id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -355,14 +267,8 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -370,7 +276,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 const getUserByIDForUpdate = `-- name: GetUserByIDForUpdate :one
-SELECT id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (User, error) {
@@ -383,40 +289,16 @@ func (q *Queries) GetUserByIDForUpdate(ctx context.Context, id uuid.UUID) (User,
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const insertBackupCode = `-- name: InsertBackupCode :exec
-
-INSERT INTO user_backup_codes (user_id, code_hash) VALUES ($1, $2)
-`
-
-type InsertBackupCodeParams struct {
-	UserID   uuid.UUID `json:"user_id"`
-	CodeHash string    `json:"code_hash"`
-}
-
-// ============================================================================
-// Backup codes (MFA recovery)
-// ============================================================================
-func (q *Queries) InsertBackupCode(ctx context.Context, arg InsertBackupCodeParams) error {
-	_, err := q.db.Exec(ctx, insertBackupCode, arg.UserID, arg.CodeHash)
-	return err
-}
-
 const listPlatformUsers = `-- name: ListPlatformUsers :many
-SELECT id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at FROM users
+SELECT id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at FROM users
 WHERE deleted_at IS NULL
   AND ($1::text IS NULL
        OR email::text ILIKE '%' || $1::text || '%'
@@ -447,14 +329,8 @@ func (q *Queries) ListPlatformUsers(ctx context.Context, arg ListPlatformUsersPa
 			&i.PasswordHash,
 			&i.IsPlatformAdmin,
 			&i.Status,
-			&i.MfaEnabled,
-			&i.MfaSecretEnc,
-			&i.FailedLoginCount,
-			&i.LockedUntil,
-			&i.PasswordChangedAt,
 			&i.LastLoginAt,
 			&i.DeletedAt,
-			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -469,8 +345,7 @@ func (q *Queries) ListPlatformUsers(ctx context.Context, arg ListPlatformUsersPa
 }
 
 const listTenantUsers = `-- name: ListTenantUsers :many
-SELECT u.id, u.email, u.full_name, u.mfa_enabled, u.last_login_at, u.locked_until,
-       u.version AS user_version, m.status, m.version AS membership_version,
+SELECT u.id, u.email, u.full_name, u.last_login_at, m.status,
        m.created_at AS joined_at, m.updated_at
 FROM tenant_memberships m
 JOIN users u ON u.id = m.user_id
@@ -506,17 +381,13 @@ type ListTenantUsersParams struct {
 }
 
 type ListTenantUsersRow struct {
-	ID                uuid.UUID  `json:"id"`
-	Email             string     `json:"email"`
-	FullName          string     `json:"full_name"`
-	MfaEnabled        bool       `json:"mfa_enabled"`
-	LastLoginAt       *time.Time `json:"last_login_at"`
-	LockedUntil       *time.Time `json:"locked_until"`
-	UserVersion       int32      `json:"user_version"`
-	Status            string     `json:"status"`
-	MembershipVersion int32      `json:"membership_version"`
-	JoinedAt          time.Time  `json:"joined_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	ID          uuid.UUID  `json:"id"`
+	Email       string     `json:"email"`
+	FullName    string     `json:"full_name"`
+	LastLoginAt *time.Time `json:"last_login_at"`
+	Status      string     `json:"status"`
+	JoinedAt    time.Time  `json:"joined_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 func (q *Queries) ListTenantUsers(ctx context.Context, arg ListTenantUsersParams) ([]ListTenantUsersRow, error) {
@@ -540,44 +411,10 @@ func (q *Queries) ListTenantUsers(ctx context.Context, arg ListTenantUsersParams
 			&i.ID,
 			&i.Email,
 			&i.FullName,
-			&i.MfaEnabled,
 			&i.LastLoginAt,
-			&i.LockedUntil,
-			&i.UserVersion,
 			&i.Status,
-			&i.MembershipVersion,
 			&i.JoinedAt,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUnusedBackupCodes = `-- name: ListUnusedBackupCodes :many
-SELECT id, user_id, code_hash, used_at, created_at FROM user_backup_codes WHERE user_id = $1 AND used_at IS NULL
-`
-
-func (q *Queries) ListUnusedBackupCodes(ctx context.Context, userID uuid.UUID) ([]UserBackupCode, error) {
-	rows, err := q.db.Query(ctx, listUnusedBackupCodes, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []UserBackupCode{}
-	for rows.Next() {
-		var i UserBackupCode
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.CodeHash,
-			&i.UsedAt,
-			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -633,40 +470,8 @@ func (q *Queries) ListUserTenants(ctx context.Context, userID uuid.UUID) ([]List
 	return items, nil
 }
 
-const recordLoginFailure = `-- name: RecordLoginFailure :one
-UPDATE users SET
-    failed_login_count = CASE WHEN failed_login_count + 1 >= $1::int THEN 0
-                              ELSE failed_login_count + 1 END,
-    locked_until       = CASE WHEN failed_login_count + 1 >= $1::int
-                              THEN now() + make_interval(secs => $2::int)
-                              ELSE locked_until END
-WHERE id = $3
-RETURNING failed_login_count, locked_until
-`
-
-type RecordLoginFailureParams struct {
-	MaxAttempts int32     `json:"max_attempts"`
-	LockSeconds int32     `json:"lock_seconds"`
-	ID          uuid.UUID `json:"id"`
-}
-
-type RecordLoginFailureRow struct {
-	FailedLoginCount int32      `json:"failed_login_count"`
-	LockedUntil      *time.Time `json:"locked_until"`
-}
-
-// Increments the failure counter; when it reaches max_attempts the account
-// is locked for lock_seconds and the counter starts again.
-func (q *Queries) RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) (RecordLoginFailureRow, error) {
-	row := q.db.QueryRow(ctx, recordLoginFailure, arg.MaxAttempts, arg.LockSeconds, arg.ID)
-	var i RecordLoginFailureRow
-	err := row.Scan(&i.FailedLoginCount, &i.LockedUntil)
-	return i, err
-}
-
 const recordLoginSuccess = `-- name: RecordLoginSuccess :exec
-UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now()
-WHERE id = $1
+UPDATE users SET last_login_at = now() WHERE id = $1
 `
 
 func (q *Queries) RecordLoginSuccess(ctx context.Context, id uuid.UUID) error {
@@ -674,22 +479,8 @@ func (q *Queries) RecordLoginSuccess(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const setUserMFASecret = `-- name: SetUserMFASecret :exec
-UPDATE users SET mfa_secret_enc = $1 WHERE id = $2
-`
-
-type SetUserMFASecretParams struct {
-	MfaSecretEnc *string   `json:"mfa_secret_enc"`
-	ID           uuid.UUID `json:"id"`
-}
-
-func (q *Queries) SetUserMFASecret(ctx context.Context, arg SetUserMFASecretParams) error {
-	_, err := q.db.Exec(ctx, setUserMFASecret, arg.MfaSecretEnc, arg.ID)
-	return err
-}
-
 const softDeleteMembership = `-- name: SoftDeleteMembership :execrows
-UPDATE tenant_memberships SET deleted_at = now(), status = 'disabled', version = version + 1
+UPDATE tenant_memberships SET deleted_at = now(), status = 'disabled'
 WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
 `
 
@@ -707,7 +498,7 @@ func (q *Queries) SoftDeleteMembership(ctx context.Context, arg SoftDeleteMember
 }
 
 const softDeleteUser = `-- name: SoftDeleteUser :exec
-UPDATE users SET deleted_at = now(), status = 'disabled', version = version + 1
+UPDATE users SET deleted_at = now(), status = 'disabled'
 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -716,19 +507,10 @@ func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const unlockUser = `-- name: UnlockUser :exec
-UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = $1
-`
-
-func (q *Queries) UnlockUser(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, unlockUser, id)
-	return err
-}
-
 const updateMembershipStatus = `-- name: UpdateMembershipStatus :one
-UPDATE tenant_memberships SET status = $1, version = version + 1
+UPDATE tenant_memberships SET status = $1
 WHERE tenant_id = $2 AND user_id = $3 AND deleted_at IS NULL
-RETURNING tenant_id, user_id, status, created_by, deleted_at, version, created_at, updated_at
+RETURNING tenant_id, user_id, status, created_by, deleted_at, created_at, updated_at
 `
 
 type UpdateMembershipStatusParams struct {
@@ -746,7 +528,6 @@ func (q *Queries) UpdateMembershipStatus(ctx context.Context, arg UpdateMembersh
 		&i.Status,
 		&i.CreatedBy,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -757,10 +538,9 @@ const updateUserByPlatform = `-- name: UpdateUserByPlatform :one
 UPDATE users SET
     email     = $1,
     full_name = $2,
-    status    = $3,
-    version   = version + 1
+    status    = $3
 WHERE id = $4 AND deleted_at IS NULL
-RETURNING id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at
+RETURNING id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at
 `
 
 type UpdateUserByPlatformParams struct {
@@ -785,14 +565,8 @@ func (q *Queries) UpdateUserByPlatform(ctx context.Context, arg UpdateUserByPlat
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -800,13 +574,7 @@ func (q *Queries) UpdateUserByPlatform(ctx context.Context, arg UpdateUserByPlat
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :exec
-UPDATE users SET
-    password_hash       = $1,
-    password_changed_at = now(),
-    failed_login_count  = 0,
-    locked_until        = NULL,
-    version             = version + 1
-WHERE id = $2
+UPDATE users SET password_hash = $1 WHERE id = $2
 `
 
 type UpdateUserPasswordParams struct {
@@ -820,9 +588,9 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 }
 
 const updateUserProfile = `-- name: UpdateUserProfile :one
-UPDATE users SET full_name = $1, version = version + 1
+UPDATE users SET full_name = $1
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING id, email, full_name, password_hash, is_platform_admin, status, mfa_enabled, mfa_secret_enc, failed_login_count, locked_until, password_changed_at, last_login_at, deleted_at, version, created_at, updated_at
+RETURNING id, email, full_name, password_hash, is_platform_admin, status, last_login_at, deleted_at, created_at, updated_at
 `
 
 type UpdateUserProfileParams struct {
@@ -840,14 +608,8 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.PasswordHash,
 		&i.IsPlatformAdmin,
 		&i.Status,
-		&i.MfaEnabled,
-		&i.MfaSecretEnc,
-		&i.FailedLoginCount,
-		&i.LockedUntil,
-		&i.PasswordChangedAt,
 		&i.LastLoginAt,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -861,9 +623,8 @@ VALUES ($1, $2, $3)
 ON CONFLICT (tenant_id, user_id) DO UPDATE SET
     deleted_at = NULL,
     status     = 'active',
-    created_by = EXCLUDED.created_by,
-    version    = tenant_memberships.version + 1
-RETURNING tenant_id, user_id, status, created_by, deleted_at, version, created_at, updated_at
+    created_by = EXCLUDED.created_by
+RETURNING tenant_id, user_id, status, created_by, deleted_at, created_at, updated_at
 `
 
 type UpsertMembershipParams struct {
@@ -885,21 +646,8 @@ func (q *Queries) UpsertMembership(ctx context.Context, arg UpsertMembershipPara
 		&i.Status,
 		&i.CreatedBy,
 		&i.DeletedAt,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const useBackupCode = `-- name: UseBackupCode :execrows
-UPDATE user_backup_codes SET used_at = now() WHERE id = $1 AND used_at IS NULL
-`
-
-func (q *Queries) UseBackupCode(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, useBackupCode, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

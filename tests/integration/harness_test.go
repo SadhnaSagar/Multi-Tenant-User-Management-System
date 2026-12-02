@@ -10,17 +10,14 @@ package integration
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,7 +34,6 @@ import (
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/config"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/cache"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/database"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/mailer"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/seed"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/migrations"
 )
@@ -46,7 +42,6 @@ const demoPassword = "Passw0rd!"
 
 var (
 	server *httptest.Server
-	mail   *mailer.MemorySender
 	pool   *pgxpool.Pool
 	rdb    *redis.Client
 	seq    atomic.Int64
@@ -113,8 +108,7 @@ func setup(m *testing.M) (int, error) {
 	if err := seed.Run(ctx, pool, cfg, log); err != nil {
 		return 0, fmt.Errorf("seed: %w", err)
 	}
-	mail = mailer.NewMemory()
-	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Mailer: mail, Logger: log})
+	a, err := app.New(app.Deps{Config: cfg, Pool: pool, Redis: rdb, Logger: log})
 	if err != nil {
 		return 0, err
 	}
@@ -124,7 +118,6 @@ func setup(m *testing.M) (int, error) {
 }
 
 func testConfig(dbURL, redisAddr string) config.Config {
-	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
 	return config.Config{
 		Env: "test", LogLevel: "error",
 		HTTP:     config.HTTPConfig{MaxBodyBytes: 5 << 20, CORSOrigins: []string{"http://localhost:3000"}},
@@ -133,23 +126,11 @@ func testConfig(dbURL, redisAddr string) config.Config {
 		Auth: config.AuthConfig{
 			JWTSecret: []byte("integration-test-secret-0123456789abcdef"), JWTIssuer: "user-management-api",
 			JWTAudience: "user-management-clients", AccessTokenTTL: 15 * time.Minute, RefreshTokenTTL: 24 * time.Hour,
-			MFATokenTTL: 5 * time.Minute, PermissionCacheTTL: 10 * time.Minute, BcryptCost: 10,
+			PermissionCacheTTL: 10 * time.Minute, BcryptCost: 10,
 		},
-		Security: config.SecurityConfig{
-			DataEncryptionKey: mustB64(key), MaxLoginAttempts: 5, LockoutDuration: 15 * time.Minute,
-			LoginRateLimit: 1000, APIRateLimit: 100000, PasswordResetTTL: 30 * time.Minute, InvitationTTL: 7 * 24 * time.Hour,
-		},
-		Mail: config.MailConfig{AppBaseURL: "http://localhost:3000"},
-		Seed: config.SeedConfig{PlatformAdminEmail: "admin@platform.local", PlatformAdminPassword: "Admin@12345", DemoPassword: demoPassword},
+		Security: config.SecurityConfig{LoginRateLimit: 1000, APIRateLimit: 100000},
+		Seed:     config.SeedConfig{PlatformAdminEmail: "admin@platform.local", PlatformAdminPassword: "Admin@12345", DemoPassword: demoPassword},
 	}
-}
-
-func mustB64(s string) []byte {
-	b, err := base64.StdEncoding.DecodeString(s)
-	if err != nil {
-		panic(err)
-	}
-	return b
 }
 
 // ---------------------------------------------------------------------------
@@ -185,7 +166,6 @@ type reqOpt func(*http.Request)
 
 func withHeader(k, v string) reqOpt { return func(r *http.Request) { r.Header.Set(k, v) } }
 func bearer(tok string) reqOpt      { return withHeader("Authorization", "Bearer "+tok) }
-func apiKey(key string) reqOpt      { return withHeader("X-API-Key", key) }
 
 func do(t *testing.T, method, path string, body any, opts ...reqOpt) resp {
 	t.Helper()
@@ -223,21 +203,6 @@ func send(t *testing.T, req *http.Request) resp {
 		_ = json.Unmarshal(raw, &out.Body)
 	}
 	return out
-}
-
-func upload(t *testing.T, path, field, filename string, content []byte, opts ...reqOpt) resp {
-	t.Helper()
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	fw, _ := w.CreateFormFile(field, filename)
-	_, _ = fw.Write(content)
-	_ = w.Close()
-	req, _ := http.NewRequest(http.MethodPost, server.URL+"/api/v1"+path, &buf)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	for _, o := range opts {
-		o(req)
-	}
-	return send(t, req)
 }
 
 func expect(t *testing.T, r resp, status int, msg ...string) {
@@ -325,26 +290,6 @@ func createUser(t *testing.T, owner session, tenant string, perms ...string) (se
 	r := do(t, "POST", "/users", map[string]any{"email": email, "full_name": "Test User", "password": demoPassword, "role_ids": roleIDs}, bearer(owner.Access))
 	expect(t, r, 201, "create user")
 	return login(t, email, demoPassword, tenant), email
-}
-
-var tokenRe = regexp.MustCompile(`token=([A-Za-z0-9_\-%]+)`)
-
-// tokenFromMail extracts the one-time token from the last e-mail to addr.
-func tokenFromMail(t *testing.T, addr string) string {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if msg, ok := mail.Last(addr); ok {
-			m := tokenRe.FindStringSubmatch(msg.Text)
-			if len(m) == 2 {
-				tok, _ := url.QueryUnescape(m[1])
-				return tok
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("no e-mail with a token for %s", addr)
-	return ""
 }
 
 func httpGet(u string) (int, error) {

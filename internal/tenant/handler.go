@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/authz"
+	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/apperr"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/httpx"
 )
 
@@ -20,7 +21,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 type OwnerRequest struct {
 	Email    string `json:"email" binding:"required,email,max=320" example:"founder@initech.test"`
 	FullName string `json:"full_name" binding:"max=200" example:"Iris Founder"`
-	Password string `json:"password" binding:"max=128" example:""`
+	Password string `json:"password" binding:"max=128" example:"Passw0rd!"`
 }
 
 type CreateTenantRequest struct {
@@ -31,12 +32,11 @@ type CreateTenantRequest struct {
 
 // Create godoc
 // @Summary      Create an organization with its first owner (super-admin)
-// @Description  Creates the organization, its protected Owner role and the first owner in one transaction. Owner: existing account → added directly; otherwise with password → account created; without password → invitation e-mailed.
+// @Description  Creates the organization, its protected Owner role and the first owner in one transaction. If the owner e-mail already has an account it is added directly; otherwise an account is created with the given password (required).
 // @Tags         Platform
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Param        Idempotency-Key header string false "Makes retries safe"
 // @Param        body body CreateTenantRequest true "Organization"
 // @Success      201 {object} httpx.DataResponse[tenant.CreateResult]
 // @Failure      400 {object} httpx.ErrorBody
@@ -110,7 +110,6 @@ func (h *Handler) Get(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
@@ -125,10 +124,8 @@ type PlatformUpdateTenantRequest struct {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id       path   string true "Organization id"
-// @Param        If-Match header string false "ETag"
 // @Param        body     body   PlatformUpdateTenantRequest true "Fields"
 // @Success      200 {object} httpx.DataResponse[tenant.TenantDTO]
-// @Failure      412 {object} httpx.ErrorBody "VERSION_MISMATCH"
 // @Router       /platform/tenants/{id} [patch]
 func (h *Handler) PlatformUpdate(c *gin.Context) {
 	id, err := httpx.ParamUUID(c, "id", "organization")
@@ -141,13 +138,15 @@ func (h *Handler) PlatformUpdate(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	ifMatch, _ := httpx.IfMatch(c)
-	res, err := h.svc.Update(c.Request.Context(), id, UpdateInput{Name: req.Name, IfMatch: ifMatch}, true)
+	if req.Name == nil {
+		httpx.Fail(c, apperr.Invalid("nothing to update"))
+		return
+	}
+	res, err := h.svc.Rename(c.Request.Context(), id, *req.Name, true)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
@@ -191,11 +190,10 @@ func (h *Handler) SetStatus(c *gin.Context) {
 // ---------------------------------------------------------------------------
 
 // Current godoc
-// @Summary      Current organization and its settings
+// @Summary      Current organization
 // @Tags         Organization
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Success      200 {object} httpx.DataResponse[tenant.TenantDTO]
 // @Router       /tenant [get]
 func (h *Handler) Current(c *gin.Context) {
@@ -204,32 +202,22 @@ func (h *Handler) Current(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
 type UpdateTenantRequest struct {
-	Name                  *string `json:"name" binding:"omitempty,min=2,max=200" example:"NeoSoft Technologies Ltd"`
-	PasswordMinLength     *int32  `json:"password_min_length" binding:"omitempty,gte=8,lte=128" example:"12"`
-	PasswordRequireUpper  *bool   `json:"password_require_upper"`
-	PasswordRequireLower  *bool   `json:"password_require_lower"`
-	PasswordRequireNumber *bool   `json:"password_require_number"`
-	PasswordRequireSymbol *bool   `json:"password_require_symbol" example:"true"`
-	RequireMFA            *bool   `json:"require_mfa" example:"true"`
+	Name string `json:"name" binding:"required,min=2,max=200" example:"NeoSoft Technologies Ltd"`
 }
 
 // UpdateCurrent godoc
-// @Summary      Update organization name and security settings
-// @Description  Password policy and 2FA enforcement. When require_mfa is turned on, members without 2FA must enrol before using the API (403 MFA_SETUP_REQUIRED).
+// @Summary      Rename the current organization
 // @Tags         Organization
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
-// @Param        If-Match header string false "ETag from GET /tenant"
-// @Param        body     body   UpdateTenantRequest true "Fields to change"
+// @Param        body body UpdateTenantRequest true "New name"
 // @Success      200 {object} httpx.DataResponse[tenant.TenantDTO]
-// @Failure      412 {object} httpx.ErrorBody "VERSION_MISMATCH"
+// @Failure      403 {object} httpx.ErrorBody
 // @Router       /tenant [patch]
 func (h *Handler) UpdateCurrent(c *gin.Context) {
 	var req UpdateTenantRequest
@@ -237,31 +225,7 @@ func (h *Handler) UpdateCurrent(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	ifMatch, _ := httpx.IfMatch(c)
-	res, err := h.svc.Update(c.Request.Context(), authz.MustPrincipal(c).TenantID, UpdateInput{
-		Name: req.Name, PasswordMinLength: req.PasswordMinLength, PasswordRequireUpper: req.PasswordRequireUpper,
-		PasswordRequireLower: req.PasswordRequireLower, PasswordRequireNumber: req.PasswordRequireNumber,
-		PasswordRequireSymbol: req.PasswordRequireSymbol, RequireMFA: req.RequireMFA, IfMatch: ifMatch,
-	}, false)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
-	httpx.OK(c, res)
-}
-
-// Stats godoc
-// @Summary      Organization dashboard statistics
-// @Description  User counts by status, 2FA adoption, locked accounts, active sessions, pending invitations, API keys and daily logins (succeeded/failed) for the last 30 days.
-// @Tags         Organization
-// @Produce      json
-// @Security     BearerAuth
-// @Security     ApiKeyAuth
-// @Success      200 {object} httpx.DataResponse[tenant.Stats]
-// @Router       /tenant/stats [get]
-func (h *Handler) Stats(c *gin.Context) {
-	res, err := h.svc.Stats(c.Request.Context(), authz.MustPrincipal(c).TenantID)
+	res, err := h.svc.Rename(c.Request.Context(), authz.MustPrincipal(c).TenantID, req.Name, false)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

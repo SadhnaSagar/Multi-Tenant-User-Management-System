@@ -18,7 +18,7 @@ var (
 )
 
 func newTM(secret, prev []byte) *TokenManager {
-	return NewTokenManager(secret, prev, "iss", "aud", 15*time.Minute, 5*time.Minute)
+	return NewTokenManager(secret, prev, "iss", "aud", 15*time.Minute)
 }
 
 func TestAccessToken_RoundTrip(t *testing.T) {
@@ -50,9 +50,8 @@ func TestParse_RejectsExpiredWrongTypeAndTampered(t *testing.T) {
 		t.Fatalf("expected ErrTokenExpired, got %v", err)
 	}
 
-	mfa, _ := tm.IssueMFAChallenge(uuid.New(), uuid.New(), "a@b.test", authz.ScopeTenant)
-	if _, err := tm.Parse(mfa, tokenTypeAccess); !errors.Is(err, ErrTokenInvalid) {
-		t.Fatal("an MFA challenge token must not be usable as an access token")
+	if _, err := tm.Parse(old, "refresh"); !errors.Is(err, ErrTokenExpired) && !errors.Is(err, ErrTokenInvalid) {
+		t.Fatal("token type must be checked")
 	}
 
 	good, _, _ := tm.IssueAccess(AccessTokenInput{UserID: uuid.New(), SessionID: uuid.New(), Scope: authz.ScopeTenant})
@@ -86,16 +85,5 @@ func TestKeyRotation(t *testing.T) {
 	afterRotation := newTM(secretB, nil)
 	if _, err := afterRotation.Parse(tok, tokenTypeAccess); err == nil {
 		t.Fatal("token from retired key accepted")
-	}
-}
-
-func TestMFASetupRouteAllowList(t *testing.T) {
-	for path, want := range map[string]bool{
-		"/api/v1/me/mfa/setup": true, "/api/v1/me/mfa/enable": true, "/api/v1/me": true,
-		"/api/v1/auth/logout": true, "/api/v1/users": false, "/api/v1/me/sessions": false,
-	} {
-		if got := mfaSetupRoute(path); got != want {
-			t.Errorf("mfaSetupRoute(%s) = %v, want %v", path, got, want)
-		}
 	}
 }

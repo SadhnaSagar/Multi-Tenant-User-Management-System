@@ -26,14 +26,6 @@
     {
       "key": "refreshToken",
       "value": ""
-    },
-    {
-      "key": "mfaToken",
-      "value": ""
-    },
-    {
-      "key": "apiKey",
-      "value": ""
     }
   ],
   "item": [
@@ -59,7 +51,7 @@
               "query": [],
               "variable": []
             },
-            "description": "Email + password + organization code. Returns an access token (JWT, 15 min) and a rotating refresh token (7 days), both scoped to ONE organization. Platform super-admins omit tenant_code to get a platform-scoped token. If the user has 2FA enabled, the response contains mfa_required=true and an mfa_token to exchange at /auth/login/mfa.",
+            "description": "Email + password + organization code. Returns an access token (JWT, 15 min) and a rotating refresh token (7 days), both scoped to ONE organization. Platform super-admins omit tenant_code to get a platform-scoped token.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"owner@neosofttech.test\",\n  \"password\": \"Passw0rd!\",\n  \"tenant_code\": \"neosofttech\"\n}",
@@ -85,61 +77,7 @@
                   "  pm.collectionVariables.set('accessToken', d.access_token);",
                   "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
                   "  console.log('Saved tokens for', d.user && d.user.email, d.tenant ? '@ ' + d.tenant.code : '(platform)');",
-                  "}",
-                  "if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Complete login with a 2FA code",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/login/mfa",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "login",
-                "mfa"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Exchange the mfa_token from /auth/login plus a 6-digit authenticator code (or a backup code) for tokens.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"mfa_token\": \"{{mfaToken}}\",\n  \"code\": \"123456\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const body = pm.response.json();",
-                  "const d = body && body.data;",
-                  "if (d && d.access_token) {",
-                  "  pm.collectionVariables.set('accessToken', d.access_token);",
-                  "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
-                  "  console.log('Saved tokens for', d.user && d.user.email, d.tenant ? '@ ' + d.tenant.code : '(platform)');",
-                  "}",
-                  "if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }"
+                  "}"
                 ]
               }
             }
@@ -165,76 +103,6 @@
               "variable": []
             },
             "description": ""
-          }
-        },
-        {
-          "name": "Request a password reset e-mail",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/password/forgot",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "password",
-                "forgot"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Always returns 202 (does not reveal whether the e-mail exists). The link is valid for 30 minutes and works once.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"owner@neosofttech.test\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          }
-        },
-        {
-          "name": "Reset password with an e-mailed token",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/password/reset",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "password",
-                "reset"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Sets a new password, unlocks the account and signs out every session.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"new_password\": \"N3w-Passw0rd!\",\n  \"token\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
           }
         },
         {
@@ -282,8 +150,7 @@
                   "  pm.collectionVariables.set('accessToken', d.access_token);",
                   "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
                   "  console.log('Saved tokens for', d.user && d.user.email, d.tenant ? '@ ' + d.tenant.code : '(platform)');",
-                  "}",
-                  "if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }"
+                  "}"
                 ]
               }
             }
@@ -331,8 +198,7 @@
                   "  pm.collectionVariables.set('accessToken', d.access_token);",
                   "  pm.collectionVariables.set('refreshToken', d.refresh_token);",
                   "  console.log('Saved tokens for', d.user && d.user.email, d.tenant ? '@ ' + d.tenant.code : '(platform)');",
-                  "}",
-                  "if (d && d.mfa_token) { pm.collectionVariables.set('mfaToken', d.mfa_token); }"
+                  "}"
                 ]
               }
             }
@@ -343,37 +209,6 @@
     {
       "name": "Me",
       "item": [
-        {
-          "name": "Check permissions",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/authz/check",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "authz",
-                "check"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Returns, for each requested permission, whether the caller holds it; allowed is true only if all are held.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"permissions\": [\n    \"user:create\",\n    \"user:delete\"\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
         {
           "name": "Current user",
           "request": {
@@ -426,93 +261,6 @@
           }
         },
         {
-          "name": "Disable 2FA",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/mfa/disable",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "mfa",
-                "disable"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"code\": \"\",\n  \"password\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Confirm 2FA enrolment",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/mfa/enable",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "mfa",
-                "enable"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Verifies a code from the authenticator and enables 2FA. Returns 10 one-time backup codes (shown only once). Refresh your token afterwards if your organization required enrolment.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"code\": \"123456\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Start 2FA enrolment",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/mfa/setup",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "mfa",
-                "setup"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Returns a TOTP secret, otpauth:// URL and a QR code (PNG data URL) for Google Authenticator & co."
-          }
-        },
-        {
           "name": "Change own password",
           "request": {
             "method": "PUT",
@@ -531,7 +279,7 @@
               "query": [],
               "variable": []
             },
-            "description": "The strictest password policy among the user's organizations applies. All other sessions are signed out.",
+            "description": "At least 8 characters with upper- and lowercase letters and a number. All other sessions are signed out.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"current_password\": \"\",\n  \"new_password\": \"\"\n}",
@@ -542,108 +290,6 @@
               }
             }
           }
-        },
-        {
-          "name": "My effective permissions",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/permissions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "permissions"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Lets a frontend show/hide actions without hard-coding roles."
-          }
-        },
-        {
-          "name": "My active sessions (devices)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "sessions"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Log out everywhere",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "sessions"
-              ],
-              "query": [
-                {
-                  "key": "keep_current",
-                  "value": "",
-                  "description": "Keep the current session signed in",
-                  "disabled": true
-                }
-              ],
-              "variable": []
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Sign out one device",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/me/sessions/:id",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "me",
-                "sessions",
-                ":id"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "Session id"
-                }
-              ]
-            },
-            "description": ""
-          }
         }
       ]
     },
@@ -651,7 +297,7 @@
       "name": "Organization",
       "item": [
         {
-          "name": "Current organization and its settings",
+          "name": "Current organization",
           "request": {
             "method": "GET",
             "header": [],
@@ -672,17 +318,10 @@
           }
         },
         {
-          "name": "Update organization name and security settings",
+          "name": "Rename the current organization",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag from GET /tenant",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/tenant",
               "host": [
@@ -696,38 +335,16 @@
               "query": [],
               "variable": []
             },
-            "description": "Password policy and 2FA enforcement. When require_mfa is turned on, members without 2FA must enrol before using the API (403 MFA_SETUP_REQUIRED).",
+            "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"NeoSoft Technologies Ltd\",\n  \"password_min_length\": 12,\n  \"password_require_lower\": false,\n  \"password_require_number\": false,\n  \"password_require_symbol\": true,\n  \"password_require_upper\": false,\n  \"require_mfa\": true\n}",
+              "raw": "{\n  \"name\": \"NeoSoft Technologies Ltd\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
-        },
-        {
-          "name": "Organization dashboard statistics",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/tenant/stats",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "tenant",
-                "stats"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "User counts by status, 2FA adoption, locked accounts, active sessions, pending invitations, API keys and daily logins (succeeded/failed) for the last 30 days."
           }
         }
       ]
@@ -797,14 +414,7 @@
           "name": "Create a user",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "",
-                "description": "Makes retries safe",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/users",
               "host": [
@@ -818,7 +428,7 @@
               "query": [],
               "variable": []
             },
-            "description": "Creates a new account with an initial password in this organization. For people who already have an account (e.g. in another organization) use POST /invitations.",
+            "description": "Adds a person to this organization. A new account is created with the given password; if an account already exists for the e-mail (e.g. in another organization), that person is added as a member and keeps their existing password.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"new.user@neosofttech.test\",\n  \"full_name\": \"New User\",\n  \"password\": \"Str0ng!Passw0rd\",\n  \"role_ids\": [\n    \"\"\n  ]\n}",
@@ -827,79 +437,6 @@
                   "language": "json"
                 }
               }
-            }
-          }
-        },
-        {
-          "name": "Export users as CSV",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/export",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "export"
-              ],
-              "query": [
-                {
-                  "key": "search",
-                  "value": "",
-                  "description": "E-mail or name contains",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "",
-                  "description": "active | disabled",
-                  "disabled": true
-                },
-                {
-                  "key": "role_id",
-                  "value": "",
-                  "description": "Role id",
-                  "disabled": true
-                }
-              ],
-              "variable": []
-            },
-            "description": "Same filters as GET /users; streams every match."
-          }
-        },
-        {
-          "name": "Bulk-invite users from CSV",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/import",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                "import"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "multipart/form-data with a \"file\" field. Header row: email,full_name,roles (roles = role names separated by ';'). Max 1000 rows / 2 MB. Returns a per-row report.",
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "file",
-                  "type": "file",
-                  "src": ""
-                }
-              ]
             }
           }
         },
@@ -928,7 +465,7 @@
                 }
               ]
             },
-            "description": "Returns an ETag for optimistic locking. Users of other organizations return 404."
+            "description": "Users of other organizations return 404."
           }
         },
         {
@@ -963,14 +500,7 @@
           "name": "Update a user",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag from GET (optimistic locking)",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/users/:id",
               "host": [
@@ -1001,64 +531,6 @@
                 }
               }
             }
-          }
-        },
-        {
-          "name": "A member's active sessions",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/:id/sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                ":id",
-                "sessions"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "User id"
-                }
-              ]
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Force-logout a member",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/users/:id/sessions",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "users",
-                ":id",
-                "sessions"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "User id"
-                }
-              ]
-            },
-            "description": "Revokes all of the member's sessions in this organization."
           }
         }
       ]
@@ -1110,14 +582,7 @@
           "name": "Create a role",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "",
-                "description": "Makes retries safe",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/roles",
               "host": [
@@ -1190,7 +655,7 @@
                 }
               ]
             },
-            "description": "Returns an ETag; send it back in If-Match on PATCH/PUT for optimistic locking."
+            "description": ""
           }
         },
         {
@@ -1225,14 +690,7 @@
           "name": "Rename / describe a role",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag from GET (optimistic locking)",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/roles/:id",
               "host": [
@@ -1266,55 +724,10 @@
           }
         },
         {
-          "name": "Clone a role",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/roles/:id/clone",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "roles",
-                ":id",
-                "clone"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "Source role id"
-                }
-              ]
-            },
-            "description": "",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Manager (copy)\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
           "name": "Replace a role's permissions",
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag from GET",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/roles/:id/permissions",
               "host": [
@@ -1519,322 +932,6 @@
       ]
     },
     {
-      "name": "Invitations",
-      "item": [
-        {
-          "name": "Accept an invitation (public)",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/invitations/accept",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "invitations",
-                "accept"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "New people must provide full_name and password (organization policy applies). Existing account holders just accept; they then log in with their existing password.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"New Hire\",\n  \"password\": \"Str0ng!Passw0rd\",\n  \"token\": \"\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          }
-        },
-        {
-          "name": "Look up an invitation by token (public)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/invitations/:token",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "invitations",
-                ":token"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "token",
-                  "value": "",
-                  "description": "Token from the e-mail link"
-                }
-              ]
-            },
-            "description": "Used by the accept page to show the organization and whether the person already has an account.",
-            "auth": {
-              "type": "noauth"
-            }
-          }
-        },
-        {
-          "name": "List invitations",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/invitations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "invitations"
-              ],
-              "query": [
-                {
-                  "key": "status",
-                  "value": "",
-                  "description": "pending | accepted | revoked | expired",
-                  "disabled": true
-                },
-                {
-                  "key": "search",
-                  "value": "",
-                  "description": "E-mail contains",
-                  "disabled": true
-                },
-                {
-                  "key": "page",
-                  "value": "",
-                  "description": "Page",
-                  "disabled": true
-                },
-                {
-                  "key": "limit",
-                  "value": "",
-                  "description": "Page size",
-                  "disabled": true
-                }
-              ],
-              "variable": []
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Invite a person",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "",
-                "description": "Makes retries safe",
-                "disabled": true
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/invitations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "invitations"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "Sends an e-mail with a one-time link (valid 7 days). Works for brand-new people and for people who already have an account in another organization. Roles are assigned when the invitation is accepted.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"new.hire@example.com\",\n  \"full_name\": \"New Hire\",\n  \"role_ids\": [\n    \"\"\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Revoke an invitation",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/invitations/:id",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "invitations",
-                ":id"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "Invitation id"
-                }
-              ]
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Resend an invitation",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/invitations/:id/resend",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "invitations",
-                ":id",
-                "resend"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "Invitation id"
-                }
-              ]
-            },
-            "description": "Issues a new link (the previous one stops working) and resets the expiry."
-          }
-        }
-      ]
-    },
-    {
-      "name": "API keys",
-      "item": [
-        {
-          "name": "List API keys",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/api-keys",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "api-keys"
-              ],
-              "query": [
-                {
-                  "key": "page",
-                  "value": "",
-                  "description": "Page",
-                  "disabled": true
-                },
-                {
-                  "key": "limit",
-                  "value": "",
-                  "description": "Page size",
-                  "disabled": true
-                }
-              ],
-              "variable": []
-            },
-            "description": ""
-          }
-        },
-        {
-          "name": "Create an API key",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "",
-                "description": "Makes retries safe",
-                "disabled": true
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/api-keys",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "api-keys"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "description": "The secret is returned ONCE. Use it as header \"X-API-Key: <key>\" (or \"Authorization: ApiKey <key>\"). You can only grant permissions you hold. API keys cannot manage API keys or call /me endpoints.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"expires_in_days\": 90,\n  \"name\": \"CRM sync\",\n  \"permissions\": [\n    \"user:read\",\n    \"user:create\"\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Revoke an API key",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/api-keys/:id",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "api-keys",
-                ":id"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "API key id"
-                }
-              ]
-            },
-            "description": "Takes effect immediately."
-          }
-        }
-      ]
-    },
-    {
       "name": "Audit logs",
       "item": [
         {
@@ -1905,47 +1002,6 @@
               "variable": []
             },
             "description": "Newest first, cursor-paginated (pass next_cursor as cursor). Filters are combinable."
-          }
-        },
-        {
-          "name": "Export audit logs as CSV",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/audit-logs/export",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "audit-logs",
-                "export"
-              ],
-              "query": [
-                {
-                  "key": "action",
-                  "value": "",
-                  "description": "Exact action",
-                  "disabled": true
-                },
-                {
-                  "key": "from",
-                  "value": "",
-                  "description": "From (RFC3339)",
-                  "disabled": true
-                },
-                {
-                  "key": "to",
-                  "value": "",
-                  "description": "To (RFC3339)",
-                  "disabled": true
-                }
-              ],
-              "variable": []
-            },
-            "description": "Streams all matching entries (max 100k rows) as CSV."
           }
         }
       ]
@@ -2057,14 +1113,7 @@
           "name": "Create an organization with its first owner (super-admin)",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Idempotency-Key",
-                "value": "",
-                "description": "Makes retries safe",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/platform/tenants",
               "host": [
@@ -2079,10 +1128,10 @@
               "query": [],
               "variable": []
             },
-            "description": "Creates the organization, its protected Owner role and the first owner in one transaction. Owner: existing account \u2192 added directly; otherwise with password \u2192 account created; without password \u2192 invitation e-mailed.",
+            "description": "Creates the organization, its protected Owner role and the first owner in one transaction. If the owner e-mail already has an account it is added directly; otherwise an account is created with the given password (required).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"initech\",\n  \"name\": \"Initech\",\n  \"owner\": {\n    \"email\": \"founder@initech.test\",\n    \"full_name\": \"Iris Founder\",\n    \"password\": \"\"\n  }\n}",
+              "raw": "{\n  \"code\": \"initech\",\n  \"name\": \"Initech\",\n  \"owner\": {\n    \"email\": \"founder@initech.test\",\n    \"full_name\": \"Iris Founder\",\n    \"password\": \"Passw0rd!\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2124,14 +1173,7 @@
           "name": "Rename an organization (super-admin)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/platform/tenants/:id",
               "host": [
@@ -2307,14 +1349,7 @@
           "name": "Update an account's e-mail, name or status (super-admin)",
           "request": {
             "method": "PATCH",
-            "header": [
-              {
-                "key": "If-Match",
-                "value": "",
-                "description": "ETag",
-                "disabled": true
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/v1/platform/users/:id",
               "host": [
@@ -2385,36 +1420,6 @@
                 }
               }
             }
-          }
-        },
-        {
-          "name": "Unlock an account (super-admin)",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/platform/users/:id/unlock",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "platform",
-                "users",
-                ":id",
-                "unlock"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "",
-                  "description": "User id"
-                }
-              ]
-            },
-            "description": ""
           }
         }
       ]

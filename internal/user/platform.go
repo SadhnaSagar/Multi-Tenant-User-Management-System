@@ -23,12 +23,9 @@ type AccountDTO struct {
 	FullName        string           `json:"full_name"`
 	Status          string           `json:"status" example:"active"`
 	IsPlatformAdmin bool             `json:"is_platform_admin"`
-	MFAEnabled      bool             `json:"mfa_enabled"`
-	LockedUntil     *time.Time       `json:"locked_until,omitempty"`
 	LastLoginAt     *time.Time       `json:"last_login_at,omitempty"`
 	CreatedAt       time.Time        `json:"created_at"`
 	Memberships     []MembershipInfo `json:"memberships,omitempty"`
-	Version         string           `json:"version"`
 }
 
 type MembershipInfo struct {
@@ -40,8 +37,7 @@ type MembershipInfo struct {
 
 func toAccount(u dbgen.User) AccountDTO {
 	return AccountDTO{ID: u.ID, Email: u.Email, FullName: u.FullName, Status: u.Status, IsPlatformAdmin: u.IsPlatformAdmin,
-		MFAEnabled: u.MfaEnabled, LockedUntil: u.LockedUntil, LastLoginAt: u.LastLoginAt, CreatedAt: u.CreatedAt,
-		Version: httpx.VersionTag(u.Version)}
+		LastLoginAt: u.LastLoginAt, CreatedAt: u.CreatedAt}
 }
 
 func (s *Service) PlatformList(ctx context.Context, search string, page httpx.PageQuery) ([]AccountDTO, int64, error) {
@@ -84,7 +80,6 @@ type PlatformUpdateInput struct {
 	Email    *string
 	FullName *string
 	Status   *string
-	IfMatch  string
 }
 
 // PlatformUpdate changes global account fields (e-mail, name, status).
@@ -100,9 +95,6 @@ func (s *Service) PlatformUpdate(ctx context.Context, p authz.Principal, id uuid
 		}
 		if err != nil {
 			return err
-		}
-		if in.IfMatch != "" && in.IfMatch != httpx.VersionTag(u.Version) {
-			return apperr.VersionMismatch()
 		}
 		email, name, status := u.Email, u.FullName, u.Status
 		if in.Email != nil {
@@ -154,13 +146,7 @@ func (s *Service) PlatformSetPassword(ctx context.Context, p authz.Principal, id
 	if err != nil {
 		return apperr.Internal(err)
 	}
-	row, err := s.repo.GetStrictestPasswordPolicy(ctx, id)
-	if err != nil {
-		return apperr.Internal(err)
-	}
-	policy := security.BasePolicy.Merge(security.PasswordPolicy{MinLength: int(row.MinLength), RequireUpper: row.RequireUpper,
-		RequireLower: row.RequireLower, RequireNumber: row.RequireNumber, RequireSymbol: row.RequireSymbol})
-	if problems := policy.Validate(password); len(problems) > 0 {
+	if problems := security.BasePolicy.Validate(password); len(problems) > 0 {
 		return weakPassword(problems)
 	}
 	hash, err := s.hasher.Hash(password)
@@ -184,22 +170,6 @@ func (s *Service) PlatformSetPassword(ctx context.Context, p authz.Principal, id
 	}
 	s.cache.MarkSessionsRevoked(ctx, revoked...)
 	return nil
-}
-
-// PlatformUnlock clears a brute-force lockout.
-func (s *Service) PlatformUnlock(ctx context.Context, id uuid.UUID) error {
-	return s.tx.WithTx(ctx, func(r Repository) error {
-		if _, err := r.GetUserByID(ctx, id); err != nil {
-			if database.IsNoRows(err) {
-				return apperr.NotFound("user")
-			}
-			return apperr.Internal(err)
-		}
-		if err := r.UnlockUser(ctx, id); err != nil {
-			return apperr.Internal(err)
-		}
-		return s.audit.Record(ctx, r, audit.Entry{Action: audit.ActionUserUnlocked, TargetType: "user", TargetID: id.String()})
-	})
 }
 
 // PlatformDelete globally soft-deletes an account: every membership stops

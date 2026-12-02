@@ -15,12 +15,5 @@ coverage.*
 .vscode/
 .DS_Store
 
-# Web UI
-web/node_modules/
-web/.next/
-web/out/
-web/next-env.d.ts
-
 # Go
 vendor/
-web/tsconfig.tsbuildinfo

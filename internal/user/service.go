@@ -58,19 +58,15 @@ type UserDTO struct {
 	Email       string     `json:"email" example:"ravi@example.com"`
 	FullName    string     `json:"full_name" example:"Ravi Kumar"`
 	Status      string     `json:"status" example:"active"`
-	MFAEnabled  bool       `json:"mfa_enabled"`
-	Locked      bool       `json:"locked"`
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	JoinedAt    time.Time  `json:"joined_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	Roles       []UserRole `json:"roles"`
-	Version     string     `json:"version" example:"v3.1"`
 }
 
-func fromRow(id uuid.UUID, email, name string, mfa bool, last, locked *time.Time, uv int32, status string, mv int32, joined, updated time.Time) UserDTO {
-	return UserDTO{ID: id, Email: email, FullName: name, Status: status, MFAEnabled: mfa,
-		Locked: locked != nil && locked.After(time.Now()), LastLoginAt: last, JoinedAt: joined, UpdatedAt: updated,
-		Roles: []UserRole{}, Version: httpx.VersionTag(uv, mv)}
+func fromRow(id uuid.UUID, email, name string, last *time.Time, status string, joined, updated time.Time) UserDTO {
+	return UserDTO{ID: id, Email: email, FullName: name, Status: status, LastLoginAt: last,
+		JoinedAt: joined, UpdatedAt: updated, Roles: []UserRole{}}
 }
 
 // ---------------------------------------------------------------------------
@@ -102,7 +98,7 @@ func (s *Service) List(ctx context.Context, tenantID uuid.UUID, f ListFilter) ([
 	out := make([]UserDTO, len(rows))
 	ids := make([]uuid.UUID, len(rows))
 	for i, r := range rows {
-		out[i] = fromRow(r.ID, r.Email, r.FullName, r.MfaEnabled, r.LastLoginAt, r.LockedUntil, r.UserVersion, r.Status, r.MembershipVersion, r.JoinedAt, r.UpdatedAt)
+		out[i] = fromRow(r.ID, r.Email, r.FullName, r.LastLoginAt, r.Status, r.JoinedAt, r.UpdatedAt)
 		ids[i] = r.ID
 	}
 	if err := s.attachRoles(ctx, s.repo, tenantID, out, ids); err != nil {
@@ -144,7 +140,7 @@ func (s *Service) get(ctx context.Context, r Repository, tenantID, userID uuid.U
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	u := fromRow(row.ID, row.Email, row.FullName, row.MfaEnabled, row.LastLoginAt, row.LockedUntil, row.UserVersion, row.Status, row.MembershipVersion, row.JoinedAt, row.UpdatedAt)
+	u := fromRow(row.ID, row.Email, row.FullName, row.LastLoginAt, row.Status, row.JoinedAt, row.UpdatedAt)
 	out := []UserDTO{u}
 	if err := s.attachRoles(ctx, r, tenantID, out, []uuid.UUID{userID}); err != nil {
 		return nil, apperr.Internal(err)
@@ -159,36 +155,43 @@ type CreateInput struct {
 	RoleIDs  []uuid.UUID
 }
 
-// Create registers a brand-new account directly in the caller's tenant.
-// Existing accounts (other tenants) must be invited instead, so nobody is
-// added to an organization without their consent.
+// Create adds a person to the caller's tenant. If no account exists for the
+// e-mail, one is created with the given password. If the person already has
+// an account (e.g. in another tenant), they are added as a member and keep
+// their existing password: this is how one user belongs to several tenants.
 func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput) (*UserDTO, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if err := s.roles.EnsureCanAssignRoles(ctx, p, in.RoleIDs); err != nil {
 		return nil, err
 	}
-	t, err := s.repo.GetTenantByID(ctx, p.TenantID)
-	if err != nil {
+	existing, err := s.repo.GetUserByEmail(ctx, email)
+	exists := err == nil
+	if err != nil && !database.IsNoRows(err) {
 		return nil, apperr.Internal(err)
 	}
-	policy := security.BasePolicy.Merge(TenantPolicy(t))
-	if problems := policy.Validate(in.Password); len(problems) > 0 {
-		return nil, weakPassword(problems)
-	}
-	if _, err := s.repo.GetUserByEmail(ctx, email); err == nil {
-		return nil, apperr.Conflict("EMAIL_TAKEN", "an account with this e-mail already exists; invite the person instead (POST /invitations)")
-	} else if !database.IsNoRows(err) {
-		return nil, apperr.Internal(err)
-	}
-	hash, err := s.hasher.Hash(in.Password)
-	if err != nil {
-		return nil, apperr.Internal(err)
+	var hash string
+	if !exists {
+		if problems := security.BasePolicy.Validate(in.Password); len(problems) > 0 {
+			return nil, weakPassword(problems)
+		}
+		if hash, err = s.hasher.Hash(in.Password); err != nil {
+			return nil, apperr.Internal(err)
+		}
 	}
 	var out *UserDTO
 	err = s.tx.WithTx(ctx, func(r Repository) error {
-		u, err := r.CreateUser(ctx, dbgen.CreateUserParams{Email: email, FullName: strings.TrimSpace(in.FullName), PasswordHash: hash})
-		if err != nil {
-			return err
+		u := existing
+		if exists {
+			if _, err := r.GetMembership(ctx, dbgen.GetMembershipParams{TenantID: p.TenantID, UserID: u.ID}); err == nil {
+				return apperr.Conflict("ALREADY_MEMBER", "this person is already a member of the organization")
+			} else if !database.IsNoRows(err) {
+				return err
+			}
+		} else {
+			var err error
+			if u, err = r.CreateUser(ctx, dbgen.CreateUserParams{Email: email, FullName: strings.TrimSpace(in.FullName), PasswordHash: hash}); err != nil {
+				return err
+			}
 		}
 		if _, err := r.UpsertMembership(ctx, dbgen.UpsertMembershipParams{TenantID: p.TenantID, UserID: u.ID, CreatedBy: actorPtr(p)}); err != nil {
 			return err
@@ -200,14 +203,18 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 		}
 		if err := s.audit.Record(ctx, r, audit.Entry{TenantID: &p.TenantID, Action: audit.ActionUserCreated,
 			TargetType: "user", TargetID: u.ID.String(),
-			Metadata: map[string]any{"email": u.Email, "full_name": u.FullName, "role_ids": in.RoleIDs}}); err != nil {
+			Metadata: map[string]any{"email": u.Email, "full_name": u.FullName, "role_ids": in.RoleIDs, "existing_account": exists}}); err != nil {
 			return err
 		}
+		var err error
 		out, err = s.get(ctx, r, p.TenantID, u.ID)
 		return err
 	})
 	if err != nil {
 		return nil, mapErr(err)
+	}
+	if exists {
+		s.cache.Invalidate(ctx, p.TenantID) // a previously removed member may be restored
 	}
 	return out, nil
 }
@@ -215,7 +222,6 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 type UpdateInput struct {
 	FullName *string
 	Status   *string
-	IfMatch  string
 }
 
 // Update changes a member's name and/or status in this tenant. E-mail and
@@ -239,9 +245,6 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, userID uuid.UUI
 		if err != nil {
 			return err
 		}
-		if in.IfMatch != "" && in.IfMatch != httpx.VersionTag(u.Version, m.Version) {
-			return apperr.VersionMismatch()
-		}
 		changes := map[string]any{}
 		if in.FullName != nil && strings.TrimSpace(*in.FullName) != u.FullName {
 			name := strings.TrimSpace(*in.FullName)
@@ -252,7 +255,7 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, userID uuid.UUI
 		}
 		if in.Status != nil && *in.Status != m.Status {
 			if *in.Status == "disabled" {
-				if p.IsUser() && userID == p.UserID {
+				if userID == p.UserID {
 					return apperr.Conflict(apperr.CodeConflict, "you cannot disable yourself")
 				}
 				if err := ensureNotLastOwner(ctx, r, p.TenantID, userID); err != nil {
@@ -292,7 +295,7 @@ func (s *Service) Update(ctx context.Context, p authz.Principal, userID uuid.UUI
 // (roles removed, sessions revoked) but keeps their account and other
 // memberships. History is preserved in the audit log.
 func (s *Service) Delete(ctx context.Context, p authz.Principal, userID uuid.UUID) error {
-	if p.IsUser() && userID == p.UserID {
+	if userID == p.UserID {
 		return apperr.Conflict(apperr.CodeConflict, "you cannot remove yourself")
 	}
 	var revoked []uuid.UUID
@@ -330,24 +333,6 @@ func (s *Service) Delete(ctx context.Context, p authz.Principal, userID uuid.UUI
 	return nil
 }
 
-// ExportAll streams every matching user page by page (for CSV export).
-func (s *Service) ExportAll(ctx context.Context, tenantID uuid.UUID, f ListFilter, emit func([]UserDTO) error) error {
-	f.Page = httpx.PageQuery{Page: 1, Limit: 500}
-	for {
-		items, _, err := s.List(ctx, tenantID, f)
-		if err != nil {
-			return err
-		}
-		if err := emit(items); err != nil {
-			return err
-		}
-		if len(items) < f.Page.Limit {
-			return nil
-		}
-		f.Page.Page++
-	}
-}
-
 // ---------------------------------------------------------------------------
 // helpers
 // ---------------------------------------------------------------------------
@@ -373,15 +358,9 @@ func ensureNotLastOwner(ctx context.Context, r ownerChecker, tenantID, userID uu
 	return nil
 }
 
-// TenantPolicy converts a tenant's settings to a password policy.
-func TenantPolicy(t dbgen.Tenant) security.PasswordPolicy {
-	return security.PasswordPolicy{MinLength: int(t.PasswordMinLength), RequireUpper: t.PasswordRequireUpper,
-		RequireLower: t.PasswordRequireLower, RequireNumber: t.PasswordRequireNumber, RequireSymbol: t.PasswordRequireSymbol}
-}
-
 func weakPassword(problems []string) error {
 	return &apperr.Error{Kind: apperr.KindInvalid, Code: apperr.CodeWeakPassword,
-		Message: "password does not meet the organization's password policy", Details: map[string]any{"password": problems}}
+		Message: "password does not meet the password policy", Details: map[string]any{"password": problems}}
 }
 
 func mapErr(err error) error {
@@ -395,9 +374,6 @@ func mapErr(err error) error {
 }
 
 func actorPtr(p authz.Principal) *uuid.UUID {
-	if p.Type != authz.ActorUser {
-		return nil
-	}
 	id := p.UserID
 	return &id
 }

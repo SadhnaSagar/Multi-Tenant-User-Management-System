@@ -17,8 +17,6 @@ const (
 	KindForbidden
 	KindNotFound
 	KindConflict
-	KindPreconditionFailed
-	KindLocked
 	KindRateLimited
 )
 
@@ -31,17 +29,10 @@ const (
 	CodeTokenExpired        = "TOKEN_EXPIRED"
 	CodeSessionRevoked      = "SESSION_REVOKED"
 	CodeTenantSuspended     = "TENANT_SUSPENDED"
-	CodeMFARequired         = "MFA_REQUIRED"
-	CodeMFASetupRequired    = "MFA_SETUP_REQUIRED"
-	CodeInvalidMFACode      = "INVALID_MFA_CODE"
 	CodeForbidden           = "FORBIDDEN"
 	CodeNotFound            = "NOT_FOUND"
 	CodeConflict            = "CONFLICT"
-	CodeVersionMismatch     = "VERSION_MISMATCH"
-	CodeAccountLocked       = "ACCOUNT_LOCKED"
 	CodeRateLimited         = "RATE_LIMITED"
-	CodeIdempotencyReuse    = "IDEMPOTENCY_KEY_REUSED"
-	CodeIdempotencyBusy     = "IDEMPOTENCY_REQUEST_IN_PROGRESS"
 	CodeLastOwner           = "LAST_OWNER"
 	CodeOwnerRoleProtected  = "OWNER_ROLE_PROTECTED"
 	CodePrivilegeEscalation = "PRIVILEGE_ESCALATION"
@@ -105,13 +96,6 @@ func NotFound(resource string) *Error {
 	return &Error{Kind: KindNotFound, Code: CodeNotFound, Message: resource + " not found"}
 }
 func Conflict(code, msg string) *Error { return &Error{Kind: KindConflict, Code: code, Message: msg} }
-func VersionMismatch() *Error {
-	return &Error{Kind: KindPreconditionFailed, Code: CodeVersionMismatch,
-		Message: "the resource was modified by someone else; reload it and try again"}
-}
-func Locked(msg string) *Error {
-	return &Error{Kind: KindLocked, Code: CodeAccountLocked, Message: msg}
-}
 func RateLimited(msg string) *Error {
 	return &Error{Kind: KindRateLimited, Code: CodeRateLimited, Message: msg}
 }

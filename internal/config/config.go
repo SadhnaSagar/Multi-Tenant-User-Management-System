@@ -3,9 +3,7 @@
 package config
 
 import (
-	"encoding/base64"
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -19,7 +17,6 @@ type Config struct {
 	Redis    RedisConfig
 	Auth     AuthConfig
 	Security SecurityConfig
-	Mail     MailConfig
 	Seed     SeedConfig
 	LogLevel string
 }
@@ -57,28 +54,13 @@ type AuthConfig struct {
 	JWTAudience        string
 	AccessTokenTTL     time.Duration
 	RefreshTokenTTL    time.Duration
-	MFATokenTTL        time.Duration
 	PermissionCacheTTL time.Duration
 	BcryptCost         int
 }
 
 type SecurityConfig struct {
-	DataEncryptionKey []byte // AES-256 key for secrets at rest (TOTP seeds)
-	MaxLoginAttempts  int
-	LockoutDuration   time.Duration
-	LoginRateLimit    int // per IP per minute
-	APIRateLimit      int // per principal per minute
-	PasswordResetTTL  time.Duration
-	InvitationTTL     time.Duration
-}
-
-type MailConfig struct {
-	SMTPHost   string
-	SMTPPort   int
-	SMTPUser   string
-	SMTPPass   string
-	From       string
-	AppBaseURL string // used to build links in e-mails (web UI)
+	LoginRateLimit int // per IP per minute
+	APIRateLimit   int // per principal per minute
 }
 
 type SeedConfig struct {
@@ -124,40 +106,18 @@ func Load() (Config, error) {
 			JWTAudience:        str("JWT_AUDIENCE", "user-management-clients"),
 			AccessTokenTTL:     dur("ACCESS_TOKEN_TTL", 15*time.Minute),
 			RefreshTokenTTL:    dur("REFRESH_TOKEN_TTL", 7*24*time.Hour),
-			MFATokenTTL:        dur("MFA_TOKEN_TTL", 5*time.Minute),
 			PermissionCacheTTL: dur("PERMISSION_CACHE_TTL", 10*time.Minute),
 			BcryptCost:         num("BCRYPT_COST", 12),
 		},
 		Security: SecurityConfig{
-			MaxLoginAttempts: num("MAX_LOGIN_ATTEMPTS", 5),
-			LockoutDuration:  dur("LOCKOUT_DURATION", 15*time.Minute),
-			LoginRateLimit:   num("LOGIN_RATE_LIMIT_PER_MIN", 20),
-			APIRateLimit:     num("API_RATE_LIMIT_PER_MIN", 1200),
-			PasswordResetTTL: dur("PASSWORD_RESET_TTL", 30*time.Minute),
-			InvitationTTL:    dur("INVITATION_TTL", 7*24*time.Hour),
-		},
-		Mail: MailConfig{
-			SMTPHost:   str("SMTP_HOST", "localhost"),
-			SMTPPort:   num("SMTP_PORT", 1025),
-			SMTPUser:   str("SMTP_USER", ""),
-			SMTPPass:   str("SMTP_PASSWORD", ""),
-			From:       str("MAIL_FROM", "User Management <no-reply@usermgmt.local>"),
-			AppBaseURL: strings.TrimRight(str("APP_BASE_URL", "http://localhost:3000"), "/"),
+			LoginRateLimit: num("LOGIN_RATE_LIMIT_PER_MIN", 20),
+			APIRateLimit:   num("API_RATE_LIMIT_PER_MIN", 1200),
 		},
 		Seed: SeedConfig{
 			PlatformAdminEmail:    str("SEED_PLATFORM_ADMIN_EMAIL", "admin@platform.local"),
 			PlatformAdminPassword: str("SEED_PLATFORM_ADMIN_PASSWORD", "Admin@12345"),
 			DemoPassword:          str("SEED_DEMO_PASSWORD", "Passw0rd!"),
 		},
-	}
-
-	keyB64 := str("DATA_ENCRYPTION_KEY", "")
-	if keyB64 != "" {
-		key, err := base64.StdEncoding.DecodeString(keyB64)
-		if err != nil {
-			return cfg, fmt.Errorf("DATA_ENCRYPTION_KEY must be base64: %w", err)
-		}
-		cfg.Security.DataEncryptionKey = key
 	}
 
 	return cfg, cfg.validate()
@@ -168,9 +128,6 @@ func (c Config) validate() error {
 	if len(c.Auth.JWTSecret) < 32 {
 		errs = append(errs, "JWT_SECRET must be at least 32 bytes")
 	}
-	if len(c.Security.DataEncryptionKey) != 32 {
-		errs = append(errs, "DATA_ENCRYPTION_KEY must be 32 bytes, base64 encoded (openssl rand -base64 32)")
-	}
 	if c.Auth.BcryptCost < 10 || c.Auth.BcryptCost > 15 {
 		errs = append(errs, "BCRYPT_COST must be between 10 and 15")
 	}
@@ -179,9 +136,6 @@ func (c Config) validate() error {
 	}
 	if c.Database.MaxConns < c.Database.MinConns {
 		errs = append(errs, "DB_MAX_CONNS must be >= DB_MIN_CONNS")
-	}
-	if c.Security.MaxLoginAttempts < 1 {
-		errs = append(errs, "MAX_LOGIN_ATTEMPTS must be >= 1")
 	}
 	if len(errs) > 0 {
 		return errors.New("invalid configuration: " + strings.Join(errs, "; "))

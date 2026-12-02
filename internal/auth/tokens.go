@@ -1,6 +1,6 @@
-// Package auth implements authentication: login (+MFA), JWT access tokens,
-// rotating refresh tokens, sessions, password management and the
-// authentication middleware.
+// Package auth implements authentication: login, JWT access tokens,
+// rotating refresh tokens, sessions, password change and the authentication
+// middleware.
 package auth
 
 import (
@@ -16,12 +16,9 @@ import (
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/authz"
 )
 
-const (
-	tokenTypeAccess = "access"
-	tokenTypeMFA    = "mfa"
-)
+const tokenTypeAccess = "access"
 
-// Claims of access and MFA-challenge tokens. Permissions are deliberately NOT
+// Claims of access tokens. Permissions are deliberately NOT
 // embedded: they are resolved per request (Redis-cached) so that revoking a
 // permission takes effect immediately instead of when the token expires.
 type Claims struct {
@@ -31,8 +28,7 @@ type Claims struct {
 	Session  string `json:"sid,omitempty"`
 	Scope    string `json:"scope"`
 	Email    string `json:"email"`
-	Platform bool   `json:"pa,omitempty"`        // platform admin
-	MFASetup bool   `json:"mfa_setup,omitempty"` // must enroll in MFA before using the API
+	Platform bool   `json:"pa,omitempty"` // platform admin
 }
 
 // TokenManager signs and verifies JWTs (HS256). It supports key rotation:
@@ -43,13 +39,12 @@ type TokenManager struct {
 	currentKID       string
 	keys             map[string][]byte
 	accessTTL        time.Duration
-	mfaTTL           time.Duration
 	now              func() time.Time
 }
 
-func NewTokenManager(secret, previousSecret []byte, issuer, audience string, accessTTL, mfaTTL time.Duration) *TokenManager {
+func NewTokenManager(secret, previousSecret []byte, issuer, audience string, accessTTL time.Duration) *TokenManager {
 	tm := &TokenManager{issuer: issuer, audience: audience, keys: map[string][]byte{},
-		accessTTL: accessTTL, mfaTTL: mfaTTL, now: time.Now}
+		accessTTL: accessTTL, now: time.Now}
 	tm.currentKID = keyID(secret)
 	tm.keys[tm.currentKID] = secret
 	if len(previousSecret) > 0 {
@@ -73,7 +68,6 @@ type AccessTokenInput struct {
 	SessionID uuid.UUID
 	Scope     authz.Scope
 	Platform  bool
-	MFASetup  bool
 }
 
 func (tm *TokenManager) IssueAccess(in AccessTokenInput) (string, time.Time, error) {
@@ -86,31 +80,13 @@ func (tm *TokenManager) IssueAccess(in AccessTokenInput) (string, time.Time, err
 			ExpiresAt: jwt.NewNumericDate(exp), ID: uuid.NewString(),
 		},
 		Type: tokenTypeAccess, Session: in.SessionID.String(), Scope: string(in.Scope),
-		Email: in.Email, Platform: in.Platform, MFASetup: in.MFASetup,
+		Email: in.Email, Platform: in.Platform,
 	}
 	if in.TenantID != uuid.Nil {
 		c.TenantID = in.TenantID.String()
 	}
 	s, err := tm.sign(c)
 	return s, exp, err
-}
-
-// IssueMFAChallenge creates a short-lived token proving the password step
-// succeeded; it can only be exchanged at /auth/login/mfa.
-func (tm *TokenManager) IssueMFAChallenge(userID, tenantID uuid.UUID, email string, scope authz.Scope) (string, error) {
-	now := tm.now()
-	c := Claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject: userID.String(), Issuer: tm.issuer, Audience: jwt.ClaimStrings{tm.audience},
-			IssuedAt: jwt.NewNumericDate(now), NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(tm.mfaTTL)), ID: uuid.NewString(),
-		},
-		Type: tokenTypeMFA, Scope: string(scope), Email: email,
-	}
-	if tenantID != uuid.Nil {
-		c.TenantID = tenantID.String()
-	}
-	return tm.sign(c)
 }
 
 func (tm *TokenManager) sign(c Claims) (string, error) {

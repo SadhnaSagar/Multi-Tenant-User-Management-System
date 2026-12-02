@@ -4,16 +4,19 @@
 
 A production-style multi-tenant user management platform in **Go + PostgreSQL**. Organizations (tenants)
 manage their own users, roles and permissions; one person can belong to several organizations. It includes
-tenant-scoped JWT authentication, RBAC, strict tenant isolation, audit logging, and a Next.js admin console.
+tenant-scoped JWT authentication, RBAC, strict tenant isolation and audit logging.
 
 | | |
 |---|---|
 | **Design document** | [docs/DESIGN.md](docs/DESIGN.md) ([PDF](docs/DESIGN.pdf)): architecture, isolation, RBAC & tokens, scaling, trade-offs |
 | **ER diagram** | [docs/ER_DIAGRAM.md](docs/ER_DIAGRAM.md) ([PNG](docs/er-diagram.png), [PDF](docs/er-diagram.pdf)) |
 | **API docs** | Swagger UI at `http://localhost:8080/swagger/index.html` · [OpenAPI spec](docs/swagger/swagger.yaml) · [Postman collection](docs/postman/collection.json) |
-| **Load test** | [tests/load/RESULTS.md](tests/load/RESULTS.md): ~970 req/s, 0 % errors on a 2-vCPU VM |
 
-![Role and permission matrix](docs/screenshots/roles-matrix.png)
+> **Branches:** `main` contains exactly what the assignment asks for (plus production basics).
+> The [`additional-feature`](https://github.com/SadhnaSagar/Multi-Tenant-User-Management-System/tree/additional-feature) branch adds extras on top: 2FA, invitations,
+> API keys, session management, lockout, password reset, CSV import/export, idempotency keys, ETags,
+> a Next.js admin console, Grafana and a k6 load test.
+> Compare them: [`main...additional-feature`](https://github.com/SadhnaSagar/Multi-Tenant-User-Management-System/compare/main...additional-feature).
 
 ## Features
 
@@ -27,20 +30,14 @@ tenant-scoped JWT authentication, RBAC, strict tenant isolation, audit logging, 
 - **Tenant isolation:** shared schema with `tenant_id`, tenant taken from the token only. Cross-tenant access returns **404**.
 - **Audit logs:** logins, user, role, assignment and permission changes, with actor, action, target, timestamp, IP and request id.
 
-**Beyond the assignment**
-- Two-factor authentication (TOTP + QR code + backup codes); organizations can enforce it.
-- Session management: list devices, sign out one or all, admin force-logout. Revocation is instant.
-- Refresh-token rotation with **reuse (theft) detection**.
-- Account lockout after repeated failures, and a per-organization password policy.
-- E-mail **invitations** and **forgot/reset password** (Mailpit inbox for local dev).
+**Production basics**
+- Refresh-token rotation with **reuse (theft) detection**; logout, switch organization, `GET /me`.
 - **Privilege-escalation guard:** nobody can grant permissions they don't hold.
 - Protected Owner role; the "last owner" can't be removed.
-- **API keys** for machine-to-machine access, with scoped permissions.
-- **CSV import** (bulk invitations with a per-row report) and **CSV export** of users and audit logs.
-- **Idempotency keys** (safe retries) and **ETag optimistic locking** (HTTP 412 on conflicting edits).
-- Organization dashboard stats, role cloning, a role × permission matrix, and `POST /authz/check`.
-- Prometheus metrics, a Grafana dashboard, a k6 load test, and structured logs with request ids.
-- Next.js admin console with a permission-aware UI.
+- Platform super-admin APIs for organizations, users and the global audit log.
+- Redis-cached permissions with instant invalidation; Redis rate limits on login and per caller.
+- Structured JSON logs with request ids, `/healthz`, `/readyz`, Prometheus `/metrics`, graceful shutdown,
+  security headers, CORS, and CI (lint, tests, Docker build).
 
 ## Quick start (Docker)
 
@@ -52,15 +49,8 @@ cd multi-tenant-user-management-system
 docker compose up -d --build
 ```
 
-Compose builds the images, migrates the database, loads demo data, and starts everything:
-
-| Service | URL |
-|---|---|
-| Admin console (Next.js) | http://localhost:3000 |
-| API + Swagger UI | http://localhost:8080/swagger/index.html |
-| Mailpit (captured e-mails) | http://localhost:8025 |
-| Grafana dashboard | http://localhost:3001 (admin / admin) |
-| Prometheus | http://localhost:9090 |
+Compose builds the API image, migrates the database, loads demo data and starts Postgres, Redis and the API.
+Open Swagger UI at http://localhost:8080/swagger/index.html.
 
 Stop with `docker compose down`. Use `docker compose down -v` to also delete the data.
 
@@ -71,7 +61,7 @@ Password for every demo user: **`Passw0rd!`**
 | E-mail | Organization code | Role | What to try |
 |---|---|---|---|
 | `owner@neosofttech.test` | `neosofttech` | Owner | Everything, including the role matrix |
-| `admin@neosofttech.test` | `neosofttech` | Admin | Users, invitations, audit; no role editing |
+| `admin@neosofttech.test` | `neosofttech` | Admin | Users, role assignment, audit; no role editing |
 | `manager@neosofttech.test` | `neosofttech` | Manager | Insert, update and read users; **delete returns 403** |
 | `ravi@example.test` | `neosofttech` or `airtel` | Admin in NeoSoft Technologies, Manager in Airtel | Switch organization |
 | `owner@airtel.test` | `airtel` | Owner | Request a NeoSoft Technologies user id: **404** |
@@ -107,50 +97,51 @@ first. The token is captured into `{{accessToken}}` automatically.
 
 | Area | Endpoints | Permission |
 |---|---|---|
-| Auth | `POST /auth/login` · `/auth/login/mfa` · `/auth/refresh` · `/auth/logout` · `/auth/switch-tenant` · `/auth/password/forgot` · `/auth/password/reset` | public / user |
-| Invitations (public) | `GET /auth/invitations/{token}` · `POST /auth/invitations/accept` | public |
-| Me | `GET/PATCH /me` · `PUT /me/password` · `GET /me/permissions` · `GET/DELETE /me/sessions[/{id}]` · `POST /me/mfa/{setup,enable,disable}` · `POST /authz/check` | user |
-| Organization | `GET/PATCH /tenant` · `GET /tenant/stats` | `tenant:read` / `tenant:update` |
-| Users | `GET/POST /users` · `GET/PATCH/DELETE /users/{id}` · `GET /users/export` · `POST /users/import` · `GET/DELETE /users/{id}/sessions` | `user:*`, `invitation:create`, `session:*` |
-| Roles | `GET/POST /roles` · `GET /roles/matrix` · `GET/PATCH/DELETE /roles/{id}` · `PUT /roles/{id}/permissions` · `POST /roles/{id}/clone` | `role:*` |
+| Auth | `POST /auth/login` · `/auth/refresh` · `/auth/logout` · `/auth/switch-tenant` | public / user |
+| Me | `GET/PATCH /me` · `PUT /me/password` | user |
+| Organization | `GET/PATCH /tenant` | `tenant:read` / `tenant:update` |
+| Users | `GET/POST /users` · `GET/PATCH/DELETE /users/{id}` | `user:*` |
+| Roles | `GET/POST /roles` · `GET /roles/matrix` · `GET/PATCH/DELETE /roles/{id}` · `PUT /roles/{id}/permissions` | `role:*` |
 | Assignments | `GET/PUT /users/{id}/roles` · `POST/DELETE /users/{id}/roles/{roleId}` | `role:assign` |
 | Permissions | `GET /permissions` | `permission:read` |
-| Invitations | `GET/POST /invitations` · `DELETE /invitations/{id}` · `POST /invitations/{id}/resend` | `invitation:*` |
-| API keys | `GET/POST /api-keys` · `DELETE /api-keys/{id}` | `apikey:*` (users only) |
-| Audit | `GET /audit-logs` · `GET /audit-logs/export` | `audit:read` |
-| Platform | `/platform/tenants[/{id}[/status]]` · `/platform/users[/{id}[/password,/unlock]]` · `/platform/audit-logs` | platform admin |
+| Audit | `GET /audit-logs` | `audit:read` |
+| Platform | `/platform/tenants[/{id}[/status]]` · `/platform/users[/{id}[/password]]` · `/platform/audit-logs` | platform admin |
 | Ops | `GET /healthz` · `/readyz` · `/metrics` · `/swagger/*` | public |
+
+The 13 permission codes: `tenant:read`, `tenant:update`, `user:create`, `user:read`, `user:update`,
+`user:delete`, `role:create`, `role:read`, `role:update`, `role:delete`, `role:assign`, `permission:read`,
+`audit:read`.
+
+Creating a user whose e-mail already has an account adds that account to your organization (their
+password is unchanged); if they are already a member you get **409 ALREADY_MEMBER**.
 
 Conventions: lists return `{data, pagination:{page,limit,total,total_pages}}` (page/limit, maximum 100).
 Audit logs use cursor paging (`next_cursor`). Errors use one envelope:
-`{"error":{"code","message","details","request_id"}}`. Send `Idempotency-Key` on POSTs to make retries safe,
-and `If-Match: <ETag>` on PATCH/PUT for optimistic locking.
+`{"error":{"code","message","details","request_id"}}`.
 
 ## Local development (without Docker for the API)
 
-Requirements: Go 1.26+, Docker (for Postgres/Redis/Mailpit), Node 22 (for the UI).
+Requirements: Go 1.26+ and Docker (for Postgres and Redis).
 
 ```bash
 cp .env.example .env
-make deps          # Postgres, Redis, Mailpit in Docker
+make deps          # Postgres and Redis in Docker
 make migrate-up
 make seed
 make run           # API on :8080
-cd web && npm install && npm run dev   # UI on :3000
 ```
 
-Other targets: `make test`, `make test-integration`, `make cover`, `make lint`, `make sqlc`, `make swagger`, `make loadtest`.
+Other targets: `make test`, `make test-integration`, `make cover`, `make lint`, `make sqlc`, `make swagger`.
 
 ## Testing
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Unit | `make test` | Password policy, AES-GCM, JWT (expiry, `alg:none`, tampering, key rotation), permission sets, escalation guard, role/user service rules with in-memory fakes, HTTP helpers |
-| Integration (70 % combined coverage) | `make test-integration` | Real Postgres + Redis via **testcontainers**; 34 tests incl. **cross-tenant 404s on 15 endpoints**, 401 vs 403, refresh-token reuse, instant permission revocation, lockout, 2FA, invitations, password reset, suspension, API keys, idempotency, ETags, CSV |
-| Load | `make loadtest` | k6 mixed traffic incl. 403/404 assertions under load ([results](tests/load/RESULTS.md)) |
+| Unit | `make test` | Password policy, JWT (expiry, `alg:none`, tampering, key rotation), permission sets, escalation guard, role/user service rules with in-memory fakes, HTTP helpers |
+| Integration | `make test-integration` | Real Postgres + Redis via **testcontainers**; 22 tests incl. **cross-tenant 404s on 10 endpoints**, 401 vs 403, refresh-token reuse, instant permission revocation, suspension, audit scoping, owner rules |
 
 CI (GitHub Actions) runs lint (golangci-lint), checks that sqlc and Swagger output are up to date, runs unit and
-integration tests with `-race`, builds the UI, and builds both Docker images.
+integration tests with `-race`, and builds the Docker image.
 
 ## Project structure
 
@@ -158,33 +149,22 @@ integration tests with `-race`, builds the UI, and builds both Docker images.
 cmd/api/                 entry point: serve | migrate up|down | seed | healthcheck
 internal/
   app/                   composition root: wiring + routes
-  auth/                  login, MFA, tokens (JWT), sessions, password reset, auth middleware
+  auth/                  login, tokens (JWT), refresh sessions, account (me/password), auth middleware
   authz/                 principal, permission catalogue, Redis-cached resolver, Require() middleware
   tenant/ user/ role/    feature modules: handler.go → service.go → repository.go (implemented by sqlc)
-  invitation/ apikey/ audit/
-  platform/              config-free infrastructure: database, cache, httpx, middleware, mailer,
-                         metrics, security (bcrypt, AES-GCM, tokens), apperr, logger
+  audit/                 audit recorder + read API
+  platform/              config-free infrastructure: database, cache, httpx, middleware,
+                         metrics, security (bcrypt, tokens), apperr, logger
   store/dbgen/           sqlc-generated, type-safe query code
   seed/                  demo data
 db/queries/              SQL for sqlc
 migrations/              golang-migrate SQL (embedded in the binary)
-web/                     Next.js admin console
 tests/integration/       end-to-end API tests (testcontainers)
-tests/load/              k6 script + results
-deploy/                  Prometheus & Grafana provisioning
-docs/                    design doc, ER diagram, Swagger, Postman, screenshots
+docs/                    design doc, ER diagram, Swagger, Postman
 ```
 
 ## Configuration
 
 All settings come from environment variables. See [.env.example](.env.example) for the full list with defaults.
-In production, set at least `APP_ENV=production`, a random `JWT_SECRET` (32+ bytes), a random
-`DATA_ENCRYPTION_KEY` (`openssl rand -base64 32`), `DATABASE_URL`, `REDIS_ADDR`, SMTP settings and
-`CORS_ALLOWED_ORIGINS`. The service refuses to start with invalid configuration.
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Sign in](docs/screenshots/login.png) | ![Overview](docs/screenshots/overview.png) |
-| ![People (Manager view)](docs/screenshots/people.png) | ![Two-factor setup](docs/screenshots/two-factor.png) |
+In production, set at least `APP_ENV=production`, a random `JWT_SECRET` (32+ bytes), `DATABASE_URL`,
+`REDIS_ADDR` and `CORS_ALLOWED_ORIGINS`. The service refuses to start with invalid configuration.

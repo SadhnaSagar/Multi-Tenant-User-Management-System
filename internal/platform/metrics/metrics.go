@@ -16,7 +16,6 @@ type Metrics struct {
 	PermissionCache *prometheus.CounterVec
 	AuthzDecisions  *prometheus.CounterVec
 	RateLimited     *prometheus.CounterVec
-	EmailsSent      *prometheus.CounterVec
 }
 
 func New() *Metrics {
@@ -46,15 +45,12 @@ func New() *Metrics {
 		RateLimited: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "rate_limited_requests_total", Help: "Requests rejected by rate limiting.",
 		}, []string{"limiter"}),
-		EmailsSent: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "emails_sent_total", Help: "Transactional e-mails by type and result.",
-		}, []string{"type", "result"}),
 	}
 	reg.MustRegister(
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPRequests, m.HTTPDuration, m.HTTPInFlight, m.Logins,
-		m.PermissionCache, m.AuthzDecisions, m.RateLimited, m.EmailsSent,
+		m.PermissionCache, m.AuthzDecisions, m.RateLimited,
 	)
 	return m
 }

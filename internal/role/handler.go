@@ -20,7 +20,6 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 // @Tags         Permissions
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Success      200 {object} httpx.DataResponse[[]role.PermissionDTO]
 // @Failure      403 {object} httpx.ErrorBody
 // @Router       /permissions [get]
@@ -43,7 +42,6 @@ type listQuery struct {
 // @Tags         Roles
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        search query string false "Name contains"
 // @Param        page   query int    false "Page (default 1)"
 // @Param        limit  query int    false "Page size (1-100, default 20)"
@@ -67,11 +65,9 @@ func (h *Handler) List(c *gin.Context) {
 
 // Get godoc
 // @Summary      Get a role (with permissions)
-// @Description  Returns an ETag; send it back in If-Match on PATCH/PUT for optimistic locking.
 // @Tags         Roles
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id path string true "Role id"
 // @Success      200 {object} httpx.DataResponse[role.RoleDTO]
 // @Failure      404 {object} httpx.ErrorBody "not found (also for roles of other organizations)"
@@ -87,7 +83,6 @@ func (h *Handler) Get(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
@@ -104,8 +99,6 @@ type CreateRoleRequest struct {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
-// @Param        Idempotency-Key header string false "Makes retries safe"
 // @Param        body body CreateRoleRequest true "Role"
 // @Success      201 {object} httpx.DataResponse[role.RoleDTO]
 // @Failure      400 {object} httpx.ErrorBody
@@ -123,7 +116,6 @@ func (h *Handler) Create(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.Created(c, res)
 }
 
@@ -138,14 +130,11 @@ type UpdateRoleRequest struct {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id       path   string true  "Role id"
-// @Param        If-Match header string false "ETag from GET (optimistic locking)"
 // @Param        body     body   UpdateRoleRequest true "Fields to change"
 // @Success      200 {object} httpx.DataResponse[role.RoleDTO]
 // @Failure      404 {object} httpx.ErrorBody
 // @Failure      409 {object} httpx.ErrorBody
-// @Failure      412 {object} httpx.ErrorBody "VERSION_MISMATCH"
 // @Router       /roles/{id} [patch]
 func (h *Handler) Update(c *gin.Context) {
 	id, err := httpx.ParamUUID(c, "id", "role")
@@ -158,13 +147,11 @@ func (h *Handler) Update(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	ifMatch, _ := httpx.IfMatch(c)
-	res, err := h.svc.Update(c.Request.Context(), authz.MustPrincipal(c), id, UpdateInput{Name: req.Name, Description: req.Description, IfMatch: ifMatch})
+	res, err := h.svc.Update(c.Request.Context(), authz.MustPrincipal(c), id, UpdateInput{Name: req.Name, Description: req.Description})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
@@ -179,14 +166,11 @@ type SetPermissionsRequest struct {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id       path   string true  "Role id"
-// @Param        If-Match header string false "ETag from GET"
 // @Param        body     body   SetPermissionsRequest true "Full permission list"
 // @Success      200 {object} httpx.DataResponse[role.RoleDTO]
 // @Failure      403 {object} httpx.ErrorBody "PRIVILEGE_ESCALATION"
 // @Failure      409 {object} httpx.ErrorBody "OWNER_ROLE_PROTECTED"
-// @Failure      412 {object} httpx.ErrorBody "VERSION_MISMATCH"
 // @Router       /roles/{id}/permissions [put]
 func (h *Handler) SetPermissions(c *gin.Context) {
 	id, err := httpx.ParamUUID(c, "id", "role")
@@ -199,13 +183,11 @@ func (h *Handler) SetPermissions(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	ifMatch, _ := httpx.IfMatch(c)
-	res, err := h.svc.SetPermissions(c.Request.Context(), authz.MustPrincipal(c), id, req.Permissions, ifMatch)
+	res, err := h.svc.SetPermissions(c.Request.Context(), authz.MustPrincipal(c), id, req.Permissions)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.SetETag(c, httpx.VersionTag(res.Version))
 	httpx.OK(c, res)
 }
 
@@ -214,7 +196,6 @@ func (h *Handler) SetPermissions(c *gin.Context) {
 // @Description  Removes the role from every user who has it. The Owner role cannot be deleted.
 // @Tags         Roles
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id path string true "Role id"
 // @Success      204
 // @Failure      404 {object} httpx.ErrorBody
@@ -233,48 +214,12 @@ func (h *Handler) Delete(c *gin.Context) {
 	httpx.NoContent(c)
 }
 
-type CloneRoleRequest struct {
-	Name string `json:"name" binding:"required,min=2,max=100" example:"Manager (copy)"`
-}
-
-// Clone godoc
-// @Summary      Clone a role
-// @Tags         Roles
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Security     ApiKeyAuth
-// @Param        id   path string true "Source role id"
-// @Param        body body CloneRoleRequest true "New name"
-// @Success      201 {object} httpx.DataResponse[role.RoleDTO]
-// @Failure      409 {object} httpx.ErrorBody "ROLE_NAME_TAKEN"
-// @Router       /roles/{id}/clone [post]
-func (h *Handler) Clone(c *gin.Context) {
-	id, err := httpx.ParamUUID(c, "id", "role")
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	var req CloneRoleRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	res, err := h.svc.Clone(c.Request.Context(), authz.MustPrincipal(c), id, req.Name)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.Created(c, res)
-}
-
 // Matrix godoc
 // @Summary      Role x permission matrix
 // @Description  Every role of the organization against the permission catalogue, grouped by resource. Designed for a tick-box UI.
 // @Tags         Roles
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Success      200 {object} httpx.DataResponse[role.Matrix]
 // @Router       /roles/matrix [get]
 func (h *Handler) Matrix(c *gin.Context) {
@@ -291,7 +236,6 @@ func (h *Handler) Matrix(c *gin.Context) {
 // @Tags         Role assignments
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id path string true "User id"
 // @Success      200 {object} httpx.DataResponse[[]role.RoleDTO]
 // @Failure      404 {object} httpx.ErrorBody
@@ -321,7 +265,6 @@ type SetUserRolesRequest struct {
 // @Accept       json
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id   path string true "User id"
 // @Param        body body SetUserRolesRequest true "Complete list of role ids"
 // @Success      200 {object} httpx.DataResponse[[]role.RoleDTO]
@@ -353,7 +296,6 @@ func (h *Handler) SetUserRoles(c *gin.Context) {
 // @Tags         Role assignments
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id     path string true "User id"
 // @Param        roleId path string true "Role id"
 // @Success      200 {object} httpx.DataResponse[[]role.RoleDTO]
@@ -384,7 +326,6 @@ func (h *Handler) AssignRole(c *gin.Context) {
 // @Tags         Role assignments
 // @Produce      json
 // @Security     BearerAuth
-// @Security     ApiKeyAuth
 // @Param        id     path string true "User id"
 // @Param        roleId path string true "Role id"
 // @Success      200 {object} httpx.DataResponse[[]role.RoleDTO]

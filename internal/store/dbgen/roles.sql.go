@@ -51,20 +51,6 @@ func (q *Queries) AddUserRoles(ctx context.Context, arg AddUserRolesParams) erro
 	return err
 }
 
-const bumpRoleVersion = `-- name: BumpRoleVersion :exec
-UPDATE roles SET version = version + 1 WHERE tenant_id = $1 AND id = $2
-`
-
-type BumpRoleVersionParams struct {
-	TenantID uuid.UUID `json:"tenant_id"`
-	ID       uuid.UUID `json:"id"`
-}
-
-func (q *Queries) BumpRoleVersion(ctx context.Context, arg BumpRoleVersionParams) error {
-	_, err := q.db.Exec(ctx, bumpRoleVersion, arg.TenantID, arg.ID)
-	return err
-}
-
 const countActiveOwners = `-- name: CountActiveOwners :one
 SELECT count(DISTINCT ur.user_id)::int
 FROM user_roles ur
@@ -158,7 +144,7 @@ const createRole = `-- name: CreateRole :one
 
 INSERT INTO roles (tenant_id, name, description, is_owner)
 VALUES ($1, $2, $3, $4)
-RETURNING id, tenant_id, name, description, is_owner, version, created_at, updated_at
+RETURNING id, tenant_id, name, description, is_owner, created_at, updated_at
 `
 
 type CreateRoleParams struct {
@@ -185,7 +171,6 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) (Role, e
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -233,7 +218,7 @@ func (q *Queries) DeleteUserRoles(ctx context.Context, arg DeleteUserRolesParams
 }
 
 const getOwnerRole = `-- name: GetOwnerRole :one
-SELECT id, tenant_id, name, description, is_owner, version, created_at, updated_at FROM roles WHERE tenant_id = $1 AND is_owner
+SELECT id, tenant_id, name, description, is_owner, created_at, updated_at FROM roles WHERE tenant_id = $1 AND is_owner
 `
 
 func (q *Queries) GetOwnerRole(ctx context.Context, tenantID uuid.UUID) (Role, error) {
@@ -245,7 +230,6 @@ func (q *Queries) GetOwnerRole(ctx context.Context, tenantID uuid.UUID) (Role, e
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -253,7 +237,7 @@ func (q *Queries) GetOwnerRole(ctx context.Context, tenantID uuid.UUID) (Role, e
 }
 
 const getRole = `-- name: GetRole :one
-SELECT id, tenant_id, name, description, is_owner, version, created_at, updated_at FROM roles WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, name, description, is_owner, created_at, updated_at FROM roles WHERE tenant_id = $1 AND id = $2
 `
 
 type GetRoleParams struct {
@@ -270,7 +254,6 @@ func (q *Queries) GetRole(ctx context.Context, arg GetRoleParams) (Role, error) 
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -278,7 +261,7 @@ func (q *Queries) GetRole(ctx context.Context, arg GetRoleParams) (Role, error) 
 }
 
 const getRoleByName = `-- name: GetRoleByName :one
-SELECT id, tenant_id, name, description, is_owner, version, created_at, updated_at FROM roles WHERE tenant_id = $1 AND lower(name) = lower($2::text)
+SELECT id, tenant_id, name, description, is_owner, created_at, updated_at FROM roles WHERE tenant_id = $1 AND lower(name) = lower($2::text)
 `
 
 type GetRoleByNameParams struct {
@@ -295,7 +278,6 @@ func (q *Queries) GetRoleByName(ctx context.Context, arg GetRoleByNameParams) (R
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -303,7 +285,7 @@ func (q *Queries) GetRoleByName(ctx context.Context, arg GetRoleByNameParams) (R
 }
 
 const getRoleForUpdate = `-- name: GetRoleForUpdate :one
-SELECT id, tenant_id, name, description, is_owner, version, created_at, updated_at FROM roles WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, tenant_id, name, description, is_owner, created_at, updated_at FROM roles WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type GetRoleForUpdateParams struct {
@@ -320,7 +302,6 @@ func (q *Queries) GetRoleForUpdate(ctx context.Context, arg GetRoleForUpdatePara
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -490,7 +471,7 @@ func (q *Queries) ListRolePermissionCodes(ctx context.Context, roleID uuid.UUID)
 }
 
 const listRoles = `-- name: ListRoles :many
-SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.version, r.created_at, r.updated_at,
+SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.created_at, r.updated_at,
        (SELECT count(*) FROM user_roles ur
          JOIN tenant_memberships m ON m.tenant_id = ur.tenant_id AND m.user_id = ur.user_id
          WHERE ur.tenant_id = r.tenant_id AND ur.role_id = r.id AND m.deleted_at IS NULL)::int AS user_count
@@ -514,7 +495,6 @@ type ListRolesRow struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	IsOwner     bool      `json:"is_owner"`
-	Version     int32     `json:"version"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	UserCount   int32     `json:"user_count"`
@@ -540,7 +520,6 @@ func (q *Queries) ListRoles(ctx context.Context, arg ListRolesParams) ([]ListRol
 			&i.Name,
 			&i.Description,
 			&i.IsOwner,
-			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.UserCount,
@@ -636,7 +615,7 @@ func (q *Queries) ListTenantRolePermissions(ctx context.Context, tenantID uuid.U
 
 const listUserRoles = `-- name: ListUserRoles :many
 
-SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.version, r.created_at, r.updated_at FROM user_roles ur
+SELECT r.id, r.tenant_id, r.name, r.description, r.is_owner, r.created_at, r.updated_at FROM user_roles ur
 JOIN roles r ON r.id = ur.role_id
 WHERE ur.tenant_id = $1 AND ur.user_id = $2
 ORDER BY r.is_owner DESC, lower(r.name)
@@ -665,7 +644,6 @@ func (q *Queries) ListUserRoles(ctx context.Context, arg ListUserRolesParams) ([
 			&i.Name,
 			&i.Description,
 			&i.IsOwner,
-			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -698,9 +676,9 @@ func (q *Queries) RemoveUserRole(ctx context.Context, arg RemoveUserRoleParams) 
 }
 
 const updateRole = `-- name: UpdateRole :one
-UPDATE roles SET name = $1, description = $2, version = version + 1
+UPDATE roles SET name = $1, description = $2
 WHERE tenant_id = $3 AND id = $4
-RETURNING id, tenant_id, name, description, is_owner, version, created_at, updated_at
+RETURNING id, tenant_id, name, description, is_owner, created_at, updated_at
 `
 
 type UpdateRoleParams struct {
@@ -724,7 +702,6 @@ func (q *Queries) UpdateRole(ctx context.Context, arg UpdateRoleParams) (Role, e
 		&i.Name,
 		&i.Description,
 		&i.IsOwner,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

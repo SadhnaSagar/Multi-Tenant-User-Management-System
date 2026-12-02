@@ -1,11 +1,10 @@
 // Package tenant manages organizations: platform-level administration
-// (create with owner, suspend/activate) and each organization's own
-// settings and dashboard statistics.
+// (create with owner, rename, suspend/activate) and each organization's
+// own profile.
 package tenant
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -13,11 +12,9 @@ import (
 
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/audit"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/authz"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/invitation"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/apperr"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/database"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/httpx"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/mailer"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/security"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/store/dbgen"
 )
@@ -27,57 +24,33 @@ type AuthzCache interface {
 	MarkSessionsRevoked(ctx context.Context, ids ...uuid.UUID)
 }
 
-type Options struct {
-	InvitationTTL time.Duration
-	AppBaseURL    string
-}
-
 type Service struct {
 	repo   Repository
 	tx     database.Tx[Repository]
 	hasher *security.Hasher
 	cache  AuthzCache
-	mail   mailer.Sender
 	audit  *audit.Recorder
-	log    *slog.Logger
-	opts   Options
 }
 
-func NewService(repo Repository, tx database.Tx[Repository], hasher *security.Hasher, cache AuthzCache, mail mailer.Sender,
-	rec *audit.Recorder, log *slog.Logger, opts Options) *Service {
-	return &Service{repo: repo, tx: tx, hasher: hasher, cache: cache, mail: mail, audit: rec, log: log, opts: opts}
+func NewService(repo Repository, tx database.Tx[Repository], hasher *security.Hasher, cache AuthzCache, rec *audit.Recorder) *Service {
+	return &Service{repo: repo, tx: tx, hasher: hasher, cache: cache, audit: rec}
 }
 
 // ---------------------------------------------------------------------------
 // DTOs
 // ---------------------------------------------------------------------------
 
-type Settings struct {
-	PasswordMinLength     int32 `json:"password_min_length" example:"10"`
-	PasswordRequireUpper  bool  `json:"password_require_upper" example:"true"`
-	PasswordRequireLower  bool  `json:"password_require_lower" example:"true"`
-	PasswordRequireNumber bool  `json:"password_require_number" example:"true"`
-	PasswordRequireSymbol bool  `json:"password_require_symbol" example:"false"`
-	RequireMFA            bool  `json:"require_mfa" example:"false"`
-}
-
 type TenantDTO struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name" example:"NeoSoft Technologies"`
 	Code      string    `json:"code" example:"neosofttech"`
 	Status    string    `json:"status" example:"active"`
-	Settings  Settings  `json:"settings"`
-	Version   int32     `json:"version" example:"2"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func toDTO(t dbgen.Tenant) TenantDTO {
-	return TenantDTO{ID: t.ID, Name: t.Name, Code: t.Code, Status: t.Status, Version: t.Version,
-		CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, Settings: Settings{
-			PasswordMinLength: t.PasswordMinLength, PasswordRequireUpper: t.PasswordRequireUpper,
-			PasswordRequireLower: t.PasswordRequireLower, PasswordRequireNumber: t.PasswordRequireNumber,
-			PasswordRequireSymbol: t.PasswordRequireSymbol, RequireMFA: t.RequireMfa}}
+	return TenantDTO{ID: t.ID, Name: t.Name, Code: t.Code, Status: t.Status, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
 
 // ---------------------------------------------------------------------------
@@ -87,7 +60,7 @@ func toDTO(t dbgen.Tenant) TenantDTO {
 type OwnerInput struct {
 	Email    string
 	FullName string
-	Password string // optional: if empty (and the person has no account) an invitation is e-mailed
+	Password string // required unless the person already has an account
 }
 
 type CreateInput struct {
@@ -105,8 +78,8 @@ type CreateResult struct {
 }
 
 // Create provisions an organization with its protected Owner role and first
-// owner, atomically. The owner is (a) an existing account added directly,
-// (b) a new account with the given password, or (c) invited by e-mail.
+// owner, atomically. The owner is an existing account (added directly) or a
+// new account created with the given password.
 func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput) (*CreateResult, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Owner.Email))
 	code := strings.ToLower(strings.TrimSpace(in.Code))
@@ -117,7 +90,11 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 		return nil, apperr.Internal(uerr)
 	}
 	var hash string
-	if !exists && in.Owner.Password != "" {
+	if !exists {
+		if in.Owner.Password == "" {
+			return nil, apperr.Invalid("owner.password is required when the owner has no account yet").
+				WithDetails([]map[string]string{{"field": "owner.password", "rule": "required", "message": "is required for a new account"}})
+		}
 		if problems := security.BasePolicy.Validate(in.Owner.Password); len(problems) > 0 {
 			return nil, &apperr.Error{Kind: apperr.KindInvalid, Code: apperr.CodeWeakPassword,
 				Message: "owner password does not meet the password policy", Details: map[string]any{"password": problems}}
@@ -129,8 +106,6 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 	}
 
 	res := &CreateResult{}
-	var inviteToken string
-	var inviteExp time.Time
 	err := s.tx.WithTx(ctx, func(r Repository) error {
 		t, err := r.CreateTenant(ctx, dbgen.CreateTenantParams{Name: strings.TrimSpace(in.Name), Code: code})
 		if err != nil {
@@ -151,7 +126,7 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 		switch {
 		case exists:
 			ownerID, res.OwnerSetup = existing.ID, "existing_account"
-		case hash != "":
+		default:
 			name := strings.TrimSpace(in.Owner.FullName)
 			if name == "" {
 				name = email
@@ -165,14 +140,6 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 				TargetID: u.ID.String(), Metadata: map[string]any{"email": email, "as_owner": true}}); err != nil {
 				return err
 			}
-		default:
-			inv, tok, err := invitation.CreateInTx(ctx, r, s.audit, s.opts.InvitationTTL, t.ID, email, in.Owner.FullName,
-				[]uuid.UUID{owner.ID}, &p.UserID)
-			if err != nil {
-				return err
-			}
-			inviteToken, inviteExp, res.OwnerSetup = tok, inv.ExpiresAt, "invited"
-			return nil
 		}
 		if _, err := r.UpsertMembership(ctx, dbgen.UpsertMembershipParams{TenantID: t.ID, UserID: ownerID, CreatedBy: &p.UserID}); err != nil {
 			return err
@@ -186,12 +153,6 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, in CreateInput)
 	})
 	if err != nil {
 		return nil, mapErr(err)
-	}
-	if inviteToken != "" {
-		sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		sent := invitation.SendInvitationEmail(sendCtx, s.mail, s.opts.AppBaseURL, email, res.Tenant.Name, "The platform administrator", inviteToken, inviteExp) == nil
-		res.InvitationEmailSent = &sent
 	}
 	return res, nil
 }
@@ -276,18 +237,8 @@ func (s *Service) SetStatus(ctx context.Context, id uuid.UUID, status string) (*
 // Updates (platform: name; tenant: name + security settings)
 // ---------------------------------------------------------------------------
 
-type UpdateInput struct {
-	Name                  *string
-	PasswordMinLength     *int32
-	PasswordRequireUpper  *bool
-	PasswordRequireLower  *bool
-	PasswordRequireNumber *bool
-	PasswordRequireSymbol *bool
-	RequireMFA            *bool
-	IfMatch               string
-}
-
-func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput, platform bool) (*TenantDTO, error) {
+// Rename changes an organization's display name.
+func (s *Service) Rename(ctx context.Context, id uuid.UUID, name string, platform bool) (*TenantDTO, error) {
 	var out TenantDTO
 	err := s.tx.WithTx(ctx, func(r Repository) error {
 		t, err := r.GetTenantByIDForUpdate(ctx, id)
@@ -297,101 +248,23 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in UpdateInput, plat
 		if err != nil {
 			return err
 		}
-		if in.IfMatch != "" && in.IfMatch != httpx.VersionTag(t.Version) {
-			return apperr.VersionMismatch()
-		}
-		next := dbgen.UpdateTenantParams{ID: id, Name: t.Name, PasswordMinLength: t.PasswordMinLength,
-			PasswordRequireUpper: t.PasswordRequireUpper, PasswordRequireLower: t.PasswordRequireLower,
-			PasswordRequireNumber: t.PasswordRequireNumber, PasswordRequireSymbol: t.PasswordRequireSymbol, RequireMfa: t.RequireMfa}
-		changes := map[string]any{}
-		set := func(field string, from, to any) { changes[field] = map[string]any{"from": from, "to": to} }
-		if in.Name != nil && strings.TrimSpace(*in.Name) != t.Name {
-			next.Name = strings.TrimSpace(*in.Name)
-			set("name", t.Name, next.Name)
-		}
-		if in.PasswordMinLength != nil && *in.PasswordMinLength != t.PasswordMinLength {
-			next.PasswordMinLength = *in.PasswordMinLength
-			set("password_min_length", t.PasswordMinLength, next.PasswordMinLength)
-		}
-		setBool := func(field string, v *bool, cur bool, dst *bool) {
-			if v != nil && *v != cur {
-				*dst = *v
-				set(field, cur, *v)
-			}
-		}
-		setBool("password_require_upper", in.PasswordRequireUpper, t.PasswordRequireUpper, &next.PasswordRequireUpper)
-		setBool("password_require_lower", in.PasswordRequireLower, t.PasswordRequireLower, &next.PasswordRequireLower)
-		setBool("password_require_number", in.PasswordRequireNumber, t.PasswordRequireNumber, &next.PasswordRequireNumber)
-		setBool("password_require_symbol", in.PasswordRequireSymbol, t.PasswordRequireSymbol, &next.PasswordRequireSymbol)
-		setBool("require_mfa", in.RequireMFA, t.RequireMfa, &next.RequireMfa)
-		if len(changes) == 0 {
+		name = strings.TrimSpace(name)
+		if name == t.Name {
 			out = toDTO(t)
 			return nil
 		}
-		updated, err := r.UpdateTenant(ctx, next)
+		updated, err := r.UpdateTenantName(ctx, dbgen.UpdateTenantNameParams{ID: id, Name: name})
 		if err != nil {
 			return err
 		}
 		out = toDTO(updated)
-		action := audit.ActionTenantSettingsUpdated
-		if platform {
-			action = audit.ActionTenantUpdated
-		}
-		return s.audit.Record(ctx, r, audit.Entry{TenantID: &id, Action: action, TargetType: "tenant", TargetID: id.String(),
-			Metadata: map[string]any{"changes": changes}})
+		return s.audit.Record(ctx, r, audit.Entry{TenantID: &id, Action: audit.ActionTenantUpdated, TargetType: "tenant", TargetID: id.String(),
+			Metadata: map[string]any{"platform": platform, "changes": map[string]any{"name": map[string]string{"from": t.Name, "to": name}}}})
 	})
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	return &out, nil
-}
-
-// ---------------------------------------------------------------------------
-// Dashboard statistics
-// ---------------------------------------------------------------------------
-
-type DailyLogins struct {
-	Day       string `json:"day" example:"2026-11-30"`
-	Succeeded int32  `json:"succeeded" example:"42"`
-	Failed    int32  `json:"failed" example:"3"`
-}
-
-type Stats struct {
-	Users struct {
-		Total      int32 `json:"total" example:"57"`
-		Active     int32 `json:"active" example:"52"`
-		Disabled   int32 `json:"disabled" example:"5"`
-		MFAEnabled int32 `json:"mfa_enabled" example:"20"`
-		Locked     int32 `json:"locked" example:"1"`
-	} `json:"users"`
-	Roles              int32         `json:"roles" example:"6"`
-	ActiveSessions     int32         `json:"active_sessions" example:"31"`
-	PendingInvitations int32         `json:"pending_invitations" example:"4"`
-	ActiveAPIKeys      int32         `json:"active_api_keys" example:"2"`
-	Logins             []DailyLogins `json:"logins_last_30_days"`
-}
-
-func (s *Service) Stats(ctx context.Context, tenantID uuid.UUID) (*Stats, error) {
-	us, err := s.repo.GetTenantUserStats(ctx, tenantID)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	oc, err := s.repo.GetTenantObjectCounts(ctx, tenantID)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	days, err := s.repo.GetTenantDailyLogins(ctx, dbgen.GetTenantDailyLoginsParams{TenantID: &tenantID, Days: 30})
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	st := &Stats{Roles: oc.Roles, ActiveSessions: oc.ActiveSessions, PendingInvitations: oc.PendingInvitations,
-		ActiveAPIKeys: oc.ActiveApiKeys, Logins: make([]DailyLogins, 0, len(days))}
-	st.Users.Total, st.Users.Active, st.Users.Disabled = us.TotalUsers, us.ActiveUsers, us.DisabledUsers
-	st.Users.MFAEnabled, st.Users.Locked = us.MfaEnabledUsers, us.LockedUsers
-	for _, d := range days {
-		st.Logins = append(st.Logins, DailyLogins{Day: d.Day.Format("2006-01-02"), Succeeded: d.Succeeded, Failed: d.Failed})
-	}
-	return st, nil
 }
 
 func mapErr(err error) error {

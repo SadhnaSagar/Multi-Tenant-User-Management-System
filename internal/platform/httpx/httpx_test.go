@@ -31,29 +31,12 @@ func TestPageQuery_Normalize(t *testing.T) {
 func TestStatusMapping(t *testing.T) {
 	cases := map[apperr.Kind]int{
 		apperr.KindInvalid: 400, apperr.KindUnauthenticated: 401, apperr.KindForbidden: 403,
-		apperr.KindNotFound: 404, apperr.KindConflict: 409, apperr.KindPreconditionFailed: 412,
-		apperr.KindLocked: 423, apperr.KindRateLimited: 429, apperr.KindInternal: 500,
+		apperr.KindNotFound: 404, apperr.KindConflict: 409, apperr.KindRateLimited: 429, apperr.KindInternal: 500,
 	}
 	for k, want := range cases {
 		if got := StatusFor(k); got != want {
 			t.Errorf("StatusFor(%d) = %d, want %d", k, got, want)
 		}
-	}
-}
-
-func TestIfMatchAndVersionTag(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	for header, want := range map[string]string{`"v3.1"`: "v3.1", `W/"v3"`: "v3", "*": "", "": ""} {
-		c, _ := gin.CreateTestContext(httptest.NewRecorder())
-		c.Request = httptest.NewRequest(http.MethodPatch, "/", nil)
-		c.Request.Header.Set("If-Match", header)
-		got, _ := IfMatch(c)
-		if got != want {
-			t.Errorf("IfMatch(%q) = %q, want %q", header, got, want)
-		}
-	}
-	if VersionTag(3, 1) != "v3.1" {
-		t.Fatal(VersionTag(3, 1))
 	}
 }
 

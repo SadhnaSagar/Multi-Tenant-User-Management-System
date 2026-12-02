@@ -25,7 +25,6 @@ type Repository interface {
 	CountRoles(ctx context.Context, arg dbgen.CountRolesParams) (int64, error)
 	CountRoleUsers(ctx context.Context, arg dbgen.CountRoleUsersParams) (int32, error)
 	UpdateRole(ctx context.Context, arg dbgen.UpdateRoleParams) (dbgen.Role, error)
-	BumpRoleVersion(ctx context.Context, arg dbgen.BumpRoleVersionParams) error
 	DeleteRole(ctx context.Context, arg dbgen.DeleteRoleParams) (int64, error)
 	CountRolesInTenant(ctx context.Context, arg dbgen.CountRolesInTenantParams) (int32, error)
 	ListRolePermissionCodes(ctx context.Context, roleID uuid.UUID) ([]string, error)

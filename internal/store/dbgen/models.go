@@ -11,24 +11,6 @@ import (
 	"github.com/google/uuid"
 )
 
-type ApiKey struct {
-	ID         uuid.UUID  `json:"id"`
-	TenantID   uuid.UUID  `json:"tenant_id"`
-	Name       string     `json:"name"`
-	Prefix     string     `json:"prefix"`
-	KeyHash    string     `json:"key_hash"`
-	CreatedBy  *uuid.UUID `json:"created_by"`
-	ExpiresAt  *time.Time `json:"expires_at"`
-	LastUsedAt *time.Time `json:"last_used_at"`
-	RevokedAt  *time.Time `json:"revoked_at"`
-	CreatedAt  time.Time  `json:"created_at"`
-}
-
-type ApiKeyPermission struct {
-	ApiKeyID     uuid.UUID `json:"api_key_id"`
-	PermissionID int16     `json:"permission_id"`
-}
-
 type AuditLog struct {
 	ID         int64           `json:"id"`
 	TenantID   *uuid.UUID      `json:"tenant_id"`
@@ -43,34 +25,6 @@ type AuditLog struct {
 	UserAgent  string          `json:"user_agent"`
 	RequestID  string          `json:"request_id"`
 	CreatedAt  time.Time       `json:"created_at"`
-}
-
-type Invitation struct {
-	ID         uuid.UUID  `json:"id"`
-	TenantID   uuid.UUID  `json:"tenant_id"`
-	Email      string     `json:"email"`
-	FullName   string     `json:"full_name"`
-	TokenHash  string     `json:"token_hash"`
-	InvitedBy  *uuid.UUID `json:"invited_by"`
-	ExpiresAt  time.Time  `json:"expires_at"`
-	AcceptedAt *time.Time `json:"accepted_at"`
-	RevokedAt  *time.Time `json:"revoked_at"`
-	CreatedAt  time.Time  `json:"created_at"`
-}
-
-type InvitationRole struct {
-	TenantID     uuid.UUID `json:"tenant_id"`
-	InvitationID uuid.UUID `json:"invitation_id"`
-	RoleID       uuid.UUID `json:"role_id"`
-}
-
-type PasswordResetToken struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"user_id"`
-	TokenHash string     `json:"token_hash"`
-	ExpiresAt time.Time  `json:"expires_at"`
-	UsedAt    *time.Time `json:"used_at"`
-	CreatedAt time.Time  `json:"created_at"`
 }
 
 type Permission struct {
@@ -96,7 +50,6 @@ type Role struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	IsOwner     bool      `json:"is_owner"`
-	Version     int32     `json:"version"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -112,7 +65,6 @@ type Session struct {
 	TenantID      *uuid.UUID `json:"tenant_id"`
 	UserAgent     string     `json:"user_agent"`
 	IpAddress     string     `json:"ip_address"`
-	MfaVerified   bool       `json:"mfa_verified"`
 	CreatedAt     time.Time  `json:"created_at"`
 	LastUsedAt    time.Time  `json:"last_used_at"`
 	ExpiresAt     time.Time  `json:"expires_at"`
@@ -121,19 +73,12 @@ type Session struct {
 }
 
 type Tenant struct {
-	ID                    uuid.UUID `json:"id"`
-	Name                  string    `json:"name"`
-	Code                  string    `json:"code"`
-	Status                string    `json:"status"`
-	PasswordMinLength     int32     `json:"password_min_length"`
-	PasswordRequireUpper  bool      `json:"password_require_upper"`
-	PasswordRequireLower  bool      `json:"password_require_lower"`
-	PasswordRequireNumber bool      `json:"password_require_number"`
-	PasswordRequireSymbol bool      `json:"password_require_symbol"`
-	RequireMfa            bool      `json:"require_mfa"`
-	Version               int32     `json:"version"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Code      string    `json:"code"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type TenantMembership struct {
@@ -142,36 +87,21 @@ type TenantMembership struct {
 	Status    string     `json:"status"`
 	CreatedBy *uuid.UUID `json:"created_by"`
 	DeletedAt *time.Time `json:"deleted_at"`
-	Version   int32      `json:"version"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 type User struct {
-	ID                uuid.UUID  `json:"id"`
-	Email             string     `json:"email"`
-	FullName          string     `json:"full_name"`
-	PasswordHash      string     `json:"password_hash"`
-	IsPlatformAdmin   bool       `json:"is_platform_admin"`
-	Status            string     `json:"status"`
-	MfaEnabled        bool       `json:"mfa_enabled"`
-	MfaSecretEnc      *string    `json:"mfa_secret_enc"`
-	FailedLoginCount  int32      `json:"failed_login_count"`
-	LockedUntil       *time.Time `json:"locked_until"`
-	PasswordChangedAt time.Time  `json:"password_changed_at"`
-	LastLoginAt       *time.Time `json:"last_login_at"`
-	DeletedAt         *time.Time `json:"deleted_at"`
-	Version           int32      `json:"version"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-}
-
-type UserBackupCode struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"user_id"`
-	CodeHash  string     `json:"code_hash"`
-	UsedAt    *time.Time `json:"used_at"`
-	CreatedAt time.Time  `json:"created_at"`
+	ID              uuid.UUID  `json:"id"`
+	Email           string     `json:"email"`
+	FullName        string     `json:"full_name"`
+	PasswordHash    string     `json:"password_hash"`
+	IsPlatformAdmin bool       `json:"is_platform_admin"`
+	Status          string     `json:"status"`
+	LastLoginAt     *time.Time `json:"last_login_at"`
+	DeletedAt       *time.Time `json:"deleted_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 type UserRole struct {

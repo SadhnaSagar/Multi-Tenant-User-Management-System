@@ -3,8 +3,6 @@
 package integration
 
 import (
-	"encoding/csv"
-	"strings"
 	"testing"
 )
 
@@ -25,7 +23,9 @@ func TestUsers_CRUD_Pagination_Filtering(t *testing.T) {
 
 	// Weak password and duplicate e-mail are rejected with clear codes.
 	expectErr(t, do(t, "POST", "/users", map[string]any{"email": uniq("w") + "@example.test", "full_name": "W", "password": "short"}, B), 400, "WEAK_PASSWORD")
-	expectErr(t, do(t, "POST", "/users", map[string]any{"email": "manager@neosofttech.test", "full_name": "Dup", "password": demoPassword}, B), 409, "EMAIL_TAKEN")
+	// An existing account is added as a member (one user, many tenants); adding twice is a conflict.
+	expect(t, do(t, "POST", "/users", map[string]any{"email": "manager@neosofttech.test", "full_name": "Dup"}, B), 201)
+	expectErr(t, do(t, "POST", "/users", map[string]any{"email": "manager@neosofttech.test", "full_name": "Dup"}, B), 409, "ALREADY_MEMBER")
 
 	// Disable → filtered, cannot log in to this tenant.
 	u := r.list()[0].(map[string]any)
@@ -35,151 +35,6 @@ func TestUsers_CRUD_Pagination_Filtering(t *testing.T) {
 	if len(dis) != 1 || str(dis[0].(map[string]any)["id"]) != id {
 		t.Fatalf("status filter failed: %v", dis)
 	}
-}
-
-func TestOptimisticLocking_ETag(t *testing.T) {
-	code, owner := newTenant(t)
-	u, _ := createUser(t, owner, code)
-	B := bearer(owner.Access)
-	g := do(t, "GET", "/users/"+u.UserID, nil, B)
-	expect(t, g, 200)
-	etag := g.Headers.Get("ETag")
-	if etag == "" {
-		t.Fatal("missing ETag")
-	}
-	expect(t, do(t, "PATCH", "/users/"+u.UserID, map[string]any{"full_name": "First Writer"}, B, withHeader("If-Match", etag)), 200)
-	expectErr(t, do(t, "PATCH", "/users/"+u.UserID, map[string]any{"full_name": "Second Writer"}, B, withHeader("If-Match", etag)), 412, "VERSION_MISMATCH")
-}
-
-func TestIdempotencyKey(t *testing.T) {
-	_, owner := newTenant(t)
-	B := bearer(owner.Access)
-	key := withHeader("Idempotency-Key", uniq("idem"))
-	body := map[string]any{"email": uniq("idem") + "@example.test", "full_name": "Idem", "password": demoPassword}
-	first := do(t, "POST", "/users", body, B, key)
-	expect(t, first, 201)
-	second := do(t, "POST", "/users", body, B, key)
-	expect(t, second, 201)
-	if second.Headers.Get("Idempotent-Replayed") != "true" || str(second.data()["id"]) != str(first.data()["id"]) {
-		t.Fatalf("retry was not replayed: %s", second.Raw)
-	}
-	body["full_name"] = "Different"
-	expectErr(t, do(t, "POST", "/users", body, B, key), 400, "IDEMPOTENCY_KEY_REUSED")
-}
-
-func TestInvitation_NewAndExistingAccounts(t *testing.T) {
-	code, owner := newTenant(t)
-	B := bearer(owner.Access)
-	var managerRole string
-	r := do(t, "POST", "/roles", map[string]any{"name": "Manager", "permissions": []string{"user:read", "user:create"}}, B)
-	expect(t, r, 201)
-	managerRole = str(r.data()["id"])
-
-	// 1) brand-new person
-	email := uniq("new") + "@example.test"
-	inv := do(t, "POST", "/invitations", map[string]any{"email": email, "full_name": "New Hire", "role_ids": []string{managerRole}}, B)
-	expect(t, inv, 201)
-	if inv.data()["email_sent"] != true {
-		t.Fatalf("invitation e-mail not sent: %v", inv.data())
-	}
-	expectErr(t, do(t, "POST", "/invitations", map[string]any{"email": email}, B), 409, "INVITATION_EXISTS")
-	tok := tokenFromMail(t, email)
-	pv := do(t, "GET", "/auth/invitations/"+tok, nil)
-	expect(t, pv, 200)
-	if pv.data()["account_exists"] != false || pv.data()["tenant_code"] != code {
-		t.Fatalf("unexpected preview %v", pv.data())
-	}
-	expectErr(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok, "password": "weak"}), 400, "WEAK_PASSWORD")
-	expect(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok, "password": "Welc0me-Aboard"}), 200)
-	expectErr(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok, "password": "Welc0me-Aboard"}), 400, "VALIDATION_ERROR")
-	nu := login(t, email, "Welc0me-Aboard", code)
-	me := do(t, "GET", "/me", nil, bearer(nu.Access)).data()
-	if len(me["roles"].([]any)) != 1 {
-		t.Fatalf("invited roles not applied: %v", me["roles"])
-	}
-
-	// 2) person who already has an account elsewhere (no password needed)
-	inv2 := do(t, "POST", "/invitations", map[string]any{"email": "manager@airtel.test"}, B)
-	expect(t, inv2, 201)
-	tok2 := tokenFromMail(t, "manager@airtel.test")
-	expect(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok2}), 200)
-	login(t, "manager@airtel.test", demoPassword, code)
-	expectErr(t, do(t, "POST", "/invitations", map[string]any{"email": "manager@airtel.test"}, B), 409, "ALREADY_MEMBER")
-
-	// 3) revoked invitations cannot be used
-	email3 := uniq("rev") + "@example.test"
-	inv3 := do(t, "POST", "/invitations", map[string]any{"email": email3}, B)
-	tok3 := tokenFromMail(t, email3)
-	expect(t, do(t, "DELETE", "/invitations/"+str(inv3.data()["id"]), nil, B), 204)
-	expectErr(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok3, "full_name": "X", "password": "Welc0me-Aboard"}), 400, "VALIDATION_ERROR")
-}
-
-func TestPlatform_CreateTenantWithInvitedOwner(t *testing.T) {
-	pa := platformAdmin(t)
-	code := uniq("inv")
-	email := code + "@example.test"
-	r := do(t, "POST", "/platform/tenants", map[string]any{"name": "Invited Co", "code": code, "owner": map[string]any{"email": email}}, bearer(pa.Access))
-	expect(t, r, 201)
-	if r.data()["owner_setup"] != "invited" {
-		t.Fatalf("expected invited owner: %v", r.data())
-	}
-	expectErr(t, do(t, "POST", "/platform/tenants", map[string]any{"name": "Dup", "code": code, "owner": map[string]any{"email": email}}, bearer(pa.Access)), 409, "TENANT_CODE_TAKEN")
-	tok := tokenFromMail(t, email)
-	expect(t, do(t, "POST", "/auth/invitations/accept", map[string]any{"token": tok, "full_name": "Founder", "password": "F0under-Pass"}), 200)
-	s := login(t, email, "F0under-Pass", code)
-	// The invited owner holds every permission.
-	expect(t, do(t, "GET", "/audit-logs", nil, bearer(s.Access)), 200)
-}
-
-func TestCSV_ImportAndExport(t *testing.T) {
-	_, owner := newTenant(t)
-	B := bearer(owner.Access)
-	expect(t, do(t, "POST", "/roles", map[string]any{"name": "Sales", "permissions": []string{"user:read"}}, B), 201)
-	a, b := uniq("csv")+"@example.test", uniq("csv")+"@example.test"
-	csvBody := "email,full_name,roles\n" +
-		a + ",Alice,Sales\n" +
-		b + ",Bob,\n" +
-		"not-an-email,Bad,\n" +
-		a + ",Alice again,\n" +
-		uniq("csv") + "@example.test,Carol,Unknown Role\n"
-	r := upload(t, "/users/import", "file", "users.csv", []byte(csvBody), B)
-	expect(t, r, 200)
-	d := r.data()
-	if d["total"].(float64) != 5 || d["invited"].(float64) != 2 || d["skipped"].(float64) != 1 || d["failed"].(float64) != 2 {
-		t.Fatalf("unexpected import report: %v", d)
-	}
-
-	exp := do(t, "GET", "/users/export", nil, B)
-	expect(t, exp, 200)
-	rows, err := csv.NewReader(strings.NewReader(string(exp.Raw))).ReadAll()
-	if err != nil || len(rows) < 2 || rows[0][1] != "email" {
-		t.Fatalf("bad CSV export: %v %q", err, exp.Raw)
-	}
-	al := do(t, "GET", "/audit-logs/export", nil, B)
-	expect(t, al, 200)
-	if !strings.Contains(string(al.Raw), "invitation.bulk_import") {
-		t.Fatal("audit export missing bulk import entry")
-	}
-}
-
-func TestAPIKeys_ScopedPermissionsAndRevocation(t *testing.T) {
-	_, owner := newTenant(t)
-	B := bearer(owner.Access)
-	k := do(t, "POST", "/api-keys", map[string]any{"name": "CRM", "permissions": []string{"user:read"}, "expires_in_days": 30}, B)
-	expect(t, k, 201)
-	key, id := str(k.data()["api_key"]), str(k.data()["id"])
-	expect(t, do(t, "GET", "/users", nil, apiKey(key)), 200)
-	expect(t, do(t, "GET", "/users", nil, withHeader("Authorization", "ApiKey "+key)), 200)
-	expectErr(t, do(t, "POST", "/roles", map[string]any{"name": "x"}, apiKey(key)), 403, "FORBIDDEN")
-	expectErr(t, do(t, "GET", "/me", nil, apiKey(key)), 403, "FORBIDDEN")       // users only
-	expectErr(t, do(t, "GET", "/api-keys", nil, apiKey(key)), 403, "FORBIDDEN") // keys cannot manage keys
-	list := do(t, "GET", "/api-keys", nil, B).list()
-	if strings.Contains(string(do(t, "GET", "/api-keys", nil, B).Raw), key) || len(list) != 1 {
-		t.Fatal("API key secret must never be returned after creation")
-	}
-	expect(t, do(t, "DELETE", "/api-keys/"+id, nil, B), 204)
-	expectErr(t, do(t, "GET", "/users", nil, apiKey(key)), 401, "UNAUTHORIZED")
-	expectErr(t, do(t, "GET", "/users", nil, apiKey("umk_nope_nope")), 401, "UNAUTHORIZED")
 }
 
 func TestAuditLog_RecordsActorActionTarget(t *testing.T) {
@@ -208,26 +63,6 @@ func TestAuditLog_RecordsActorActionTarget(t *testing.T) {
 	}
 }
 
-func TestTenantSettingsAndStats(t *testing.T) {
-	code, owner := newTenant(t)
-	B := bearer(owner.Access)
-	g := do(t, "GET", "/tenant", nil, B)
-	expect(t, g, 200)
-	expect(t, do(t, "PATCH", "/tenant", map[string]any{"password_min_length": 14, "password_require_symbol": true}, B, withHeader("If-Match", g.Headers.Get("ETag"))), 200)
-	expectErr(t, do(t, "PATCH", "/tenant", map[string]any{"name": "Again"}, B, withHeader("If-Match", g.Headers.Get("ETag"))), 412, "VERSION_MISMATCH")
-	// The new policy applies to new passwords in this tenant.
-	expectErr(t, do(t, "POST", "/users", map[string]any{"email": uniq("p") + "@example.test", "full_name": "P", "password": "Passw0rd1234"}, B), 400, "WEAK_PASSWORD")
-	expect(t, do(t, "POST", "/users", map[string]any{"email": uniq("p") + "@example.test", "full_name": "P", "password": "Passw0rd!12345"}, B), 201)
-
-	s := do(t, "GET", "/tenant/stats", nil, B)
-	expect(t, s, 200)
-	users := s.data()["users"].(map[string]any)
-	if users["total"].(float64) != 2 || len(s.data()["logins_last_30_days"].([]any)) == 0 {
-		t.Fatalf("unexpected stats: %v", s.data())
-	}
-	_ = code
-}
-
 func TestHealthAndDocs(t *testing.T) {
 	for _, p := range []string{"/healthz", "/readyz", "/metrics", "/swagger/doc.json"} {
 		res, err := httpGet(server.URL + p)
@@ -235,4 +70,36 @@ func TestHealthAndDocs(t *testing.T) {
 			t.Fatalf("%s: %v %d", p, err, res)
 		}
 	}
+}
+
+func TestUsers_ExistingAccountJoinsSecondTenant(t *testing.T) {
+	codeA, ownerA := newTenant(t)
+	codeB, ownerB := newTenant(t)
+	_, email := createUser(t, ownerA, codeA)
+	// Tenant B adds the same person: no new account, existing password still works.
+	r := do(t, "POST", "/users", map[string]any{"email": email, "full_name": "ignored", "password": "Ignored-Pass1"}, bearer(ownerB.Access))
+	expect(t, r, 201)
+	s := login(t, email, demoPassword, codeB)
+	me := do(t, "GET", "/me", nil, bearer(s.Access)).data()
+	if len(me["memberships"].([]any)) != 2 {
+		t.Fatalf("expected 2 memberships, got %v", me["memberships"])
+	}
+	// Removing them from B leaves A intact.
+	expect(t, do(t, "DELETE", "/users/"+s.UserID, nil, bearer(ownerB.Access)), 204)
+	login(t, email, demoPassword, codeA)
+	expectErr(t, do(t, "POST", "/auth/login", map[string]any{"email": email, "password": demoPassword, "tenant_code": codeB}), 401, "INVALID_CREDENTIALS")
+}
+
+func TestPlatform_CreateTenantOwnerRules(t *testing.T) {
+	pa := platformAdmin(t)
+	code := uniq("own")
+	expectErr(t, do(t, "POST", "/platform/tenants", map[string]any{"name": "No Password", "code": code, "owner": map[string]any{"email": code + "@example.test"}}, bearer(pa.Access)), 400, "VALIDATION_ERROR")
+	r := do(t, "POST", "/platform/tenants", map[string]any{"name": "Existing Owner", "code": code, "owner": map[string]any{"email": "owner@airtel.test"}}, bearer(pa.Access))
+	expect(t, r, 201)
+	if r.data()["owner_setup"] != "existing_account" {
+		t.Fatalf("expected existing_account: %v", r.data())
+	}
+	expectErr(t, do(t, "POST", "/platform/tenants", map[string]any{"name": "Dup", "code": code, "owner": map[string]any{"email": "owner@airtel.test"}}, bearer(pa.Access)), 409, "TENANT_CODE_TAKEN")
+	s := login(t, "owner@airtel.test", demoPassword, code)
+	expect(t, do(t, "GET", "/audit-logs", nil, bearer(s.Access)), 200)
 }

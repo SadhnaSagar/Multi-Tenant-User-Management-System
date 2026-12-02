@@ -9,13 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/audit"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/authz"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/apperr"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/database"
-	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/mailer"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/metrics"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/reqctx"
 	"github.com/sadhnasagar/multi-tenant-user-management-system/internal/platform/security"
@@ -26,16 +24,10 @@ import (
 type SessionStore interface {
 	MarkSessionsRevoked(ctx context.Context, ids ...uuid.UUID)
 	CheckMembership(ctx context.Context, tenantID, userID uuid.UUID) error
-	Permissions(ctx context.Context, tenantID, userID uuid.UUID) (authz.PermissionSet, error)
 }
 
 type Options struct {
-	RefreshTTL       time.Duration
-	MaxLoginAttempts int
-	LockoutDuration  time.Duration
-	PasswordResetTTL time.Duration
-	AppBaseURL       string
-	MFAIssuer        string
+	RefreshTTL time.Duration
 }
 
 type Service struct {
@@ -43,10 +35,7 @@ type Service struct {
 	tx       database.Tx[Repository]
 	tokens   *TokenManager
 	hasher   *security.Hasher
-	enc      *security.Encryptor
 	sessions SessionStore
-	rdb      *redis.Client
-	mail     mailer.Sender
 	audit    *audit.Recorder
 	metrics  *metrics.Metrics
 	log      *slog.Logger
@@ -55,13 +44,9 @@ type Service struct {
 }
 
 func NewService(repo Repository, tx database.Tx[Repository], tokens *TokenManager, hasher *security.Hasher,
-	enc *security.Encryptor, sessions SessionStore, rdb *redis.Client, mail mailer.Sender,
-	rec *audit.Recorder, m *metrics.Metrics, log *slog.Logger, opts Options) *Service {
-	if opts.MFAIssuer == "" {
-		opts.MFAIssuer = "UserManagement"
-	}
-	return &Service{repo: repo, tx: tx, tokens: tokens, hasher: hasher, enc: enc, sessions: sessions,
-		rdb: rdb, mail: mail, audit: rec, metrics: m, log: log, opts: opts, now: time.Now}
+	sessions SessionStore, rec *audit.Recorder, m *metrics.Metrics, log *slog.Logger, opts Options) *Service {
+	return &Service{repo: repo, tx: tx, tokens: tokens, hasher: hasher, sessions: sessions,
+		audit: rec, metrics: m, log: log, opts: opts, now: time.Now}
 }
 
 // ---------------------------------------------------------------------------
@@ -78,7 +63,6 @@ type UserSummary struct {
 	ID              uuid.UUID `json:"id"`
 	Email           string    `json:"email" example:"owner@neosofttech.test"`
 	FullName        string    `json:"full_name" example:"Asha Owner"`
-	MFAEnabled      bool      `json:"mfa_enabled"`
 	IsPlatformAdmin bool      `json:"is_platform_admin"`
 }
 
@@ -89,20 +73,12 @@ type TokenResponse struct {
 	ExpiresIn        int            `json:"expires_in" example:"900"`
 	RefreshExpiresIn int            `json:"refresh_expires_in" example:"604800"`
 	Scope            string         `json:"scope" example:"tenant"`
-	MFASetupRequired bool           `json:"mfa_setup_required"`
 	Tenant           *TenantSummary `json:"tenant,omitempty"`
 	User             UserSummary    `json:"user"`
 }
 
-// LoginResponse is either a token pair or an MFA challenge.
-type LoginResponse struct {
-	MFARequired bool   `json:"mfa_required"`
-	MFAToken    string `json:"mfa_token,omitempty"`
-	*TokenResponse
-}
-
 func userSummary(u dbgen.User) UserSummary {
-	return UserSummary{ID: u.ID, Email: u.Email, FullName: u.FullName, MFAEnabled: u.MfaEnabled, IsPlatformAdmin: u.IsPlatformAdmin}
+	return UserSummary{ID: u.ID, Email: u.Email, FullName: u.FullName, IsPlatformAdmin: u.IsPlatformAdmin}
 }
 
 // ---------------------------------------------------------------------------
@@ -118,9 +94,8 @@ type LoginInput struct {
 var errInvalidCredentials = apperr.Unauthenticated(apperr.CodeInvalidCredentials, "invalid e-mail, password or organization code")
 
 // Login verifies credentials and returns tokens scoped to one tenant (or the
-// platform scope for super-admins who omit tenant_code). If the user has MFA
-// enabled an MFA challenge token is returned instead.
-func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResponse, error) {
+// platform scope for super-admins who omit tenant_code).
+func (s *Service) Login(ctx context.Context, in LoginInput) (*TokenResponse, error) {
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	code := strings.ToLower(strings.TrimSpace(in.TenantCode))
 
@@ -133,13 +108,9 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResponse, err
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	if user.LockedUntil != nil && user.LockedUntil.After(s.now()) {
-		s.loginFailed(ctx, nil, &user.ID, email, "account_locked")
-		return nil, apperr.Locked("too many failed attempts; the account is temporarily locked").
-			WithDetails(map[string]any{"locked_until": user.LockedUntil.UTC()})
-	}
 	if !s.hasher.Compare(user.PasswordHash, in.Password) {
-		return nil, s.registerFailure(ctx, user, nil, "bad_password")
+		s.loginFailed(ctx, nil, &user.ID, email, "bad_password")
+		return nil, errInvalidCredentials
 	}
 	if user.Status != "active" {
 		s.loginFailed(ctx, nil, &user.ID, email, "user_disabled")
@@ -150,25 +121,30 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResponse, err
 	if err != nil {
 		return nil, err
 	}
-	var tenantID uuid.UUID
-	if tenant != nil {
-		tenantID = tenant.ID
-	}
-
-	if user.MfaEnabled {
-		tok, err := s.tokens.IssueMFAChallenge(user.ID, tenantID, user.Email, scope)
-		if err != nil {
-			return nil, apperr.Internal(err)
+	var tr *TokenResponse
+	err = s.tx.WithTx(ctx, func(r Repository) error {
+		var err error
+		if tr, err = s.issueSession(ctx, r, user, tenant, scope); err != nil {
+			return err
 		}
-		s.metrics.Logins.WithLabelValues("mfa_challenge").Inc()
-		return &LoginResponse{MFARequired: true, MFAToken: tok}, nil
-	}
-
-	tr, err := s.completeLogin(ctx, user, tenant, scope, false, map[string]any{"mfa": false})
+		if err := r.RecordLoginSuccess(ctx, user.ID); err != nil {
+			return err
+		}
+		var tid *uuid.UUID
+		if tenant != nil {
+			tid = &tenant.ID
+		}
+		return s.audit.Record(ctx, r, audit.Entry{
+			TenantID: tid, Action: audit.ActionLoginSucceeded, TargetType: "user", TargetID: user.ID.String(),
+			ActorID: &user.ID, ActorEmail: user.Email, ActorType: string(authz.ActorUser),
+			Metadata: map[string]any{"scope": string(scope)},
+		})
+	})
 	if err != nil {
-		return nil, err
+		return nil, apperr.Internal(err)
 	}
-	return &LoginResponse{TokenResponse: tr}, nil
+	s.metrics.Logins.WithLabelValues("success").Inc()
+	return tr, nil
 }
 
 // resolveLoginScope decides which tenant (if any) the session is bound to.
@@ -207,102 +183,19 @@ func (s *Service) resolveLoginScope(ctx context.Context, user dbgen.User, code s
 	return authz.ScopeTenant, &t, nil
 }
 
-type MFALoginInput struct {
-	MFAToken string
-	Code     string
-}
-
-// LoginMFA completes a login that required a second factor (TOTP or backup code).
-func (s *Service) LoginMFA(ctx context.Context, in MFALoginInput) (*TokenResponse, error) {
-	claims, err := s.tokens.Parse(in.MFAToken, tokenTypeMFA)
-	if err != nil {
-		return nil, apperr.Unauthenticated(apperr.CodeUnauthorized, "invalid or expired MFA token; log in again")
-	}
-	userID, tenantID, _, err := claims.ids()
-	if err != nil {
-		return nil, apperr.Unauthenticated(apperr.CodeUnauthorized, "invalid MFA token")
-	}
-	user, err := s.repo.GetUserByID(ctx, userID)
-	if err != nil {
-		return nil, apperr.Unauthenticated(apperr.CodeUnauthorized, "invalid MFA token")
-	}
-	if user.LockedUntil != nil && user.LockedUntil.After(s.now()) {
-		return nil, apperr.Locked("too many failed attempts; the account is temporarily locked").
-			WithDetails(map[string]any{"locked_until": user.LockedUntil.UTC()})
-	}
-	method, ok, err := s.verifySecondFactor(ctx, user, in.Code)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	var tp *uuid.UUID
-	if tenantID != uuid.Nil {
-		tp = &tenantID
-	}
-	if !ok {
-		return nil, s.registerFailure(ctx, user, tp, "bad_mfa_code")
-	}
-
-	var tenant *dbgen.Tenant
-	scope := authz.Scope(claims.Scope)
-	if scope == authz.ScopeTenant {
-		t, err := s.repo.GetTenantByID(ctx, tenantID)
-		if err != nil {
-			return nil, apperr.Unauthenticated(apperr.CodeUnauthorized, "invalid MFA token")
-		}
-		if err := s.sessions.CheckMembership(ctx, t.ID, user.ID); err != nil {
-			return nil, apperr.Unauthenticated(apperr.CodeUnauthorized, "your access to this organization is not active")
-		}
-		tenant = &t
-	}
-	return s.completeLogin(ctx, user, tenant, scope, true, map[string]any{"mfa": true, "mfa_method": method})
-}
-
-// completeLogin opens a session, issues tokens and records the success.
-func (s *Service) completeLogin(ctx context.Context, user dbgen.User, tenant *dbgen.Tenant, scope authz.Scope,
-	mfaVerified bool, md map[string]any) (*TokenResponse, error) {
-	var tr *TokenResponse
-	err := s.tx.WithTx(ctx, func(r Repository) error {
-		var err error
-		tr, err = s.issueSession(ctx, r, user, tenant, scope, mfaVerified)
-		if err != nil {
-			return err
-		}
-		if err := r.RecordLoginSuccess(ctx, user.ID); err != nil {
-			return err
-		}
-		var tid *uuid.UUID
-		if tenant != nil {
-			tid = &tenant.ID
-		}
-		md["scope"] = string(scope)
-		return s.audit.Record(ctx, r, audit.Entry{
-			TenantID: tid, Action: audit.ActionLoginSucceeded, TargetType: "user", TargetID: user.ID.String(),
-			ActorID: &user.ID, ActorEmail: user.Email, ActorType: string(authz.ActorUser), Metadata: md,
-		})
-	})
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	s.metrics.Logins.WithLabelValues("success").Inc()
-	return tr, nil
-}
-
 // issueSession creates a session + refresh token and signs an access token.
-func (s *Service) issueSession(ctx context.Context, r Repository, user dbgen.User, tenant *dbgen.Tenant,
-	scope authz.Scope, mfaVerified bool) (*TokenResponse, error) {
+func (s *Service) issueSession(ctx context.Context, r Repository, user dbgen.User, tenant *dbgen.Tenant, scope authz.Scope) (*TokenResponse, error) {
 	meta := reqctx.From(ctx)
 	var tid *uuid.UUID
+	var tenantID uuid.UUID
 	var summary *TenantSummary
-	mfaSetup := false
 	if tenant != nil {
-		tid = &tenant.ID
+		tid, tenantID = &tenant.ID, tenant.ID
 		summary = &TenantSummary{ID: tenant.ID, Name: tenant.Name, Code: tenant.Code}
-		mfaSetup = tenant.RequireMfa && !user.MfaEnabled
 	}
 	refreshExp := s.now().Add(s.opts.RefreshTTL)
 	sess, err := r.CreateSession(ctx, dbgen.CreateSessionParams{
-		UserID: user.ID, TenantID: tid, UserAgent: truncate(meta.UserAgent, 512), IpAddress: meta.IP,
-		MfaVerified: mfaVerified, ExpiresAt: refreshExp,
+		UserID: user.ID, TenantID: tid, UserAgent: truncate(meta.UserAgent, 512), IpAddress: meta.IP, ExpiresAt: refreshExp,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
@@ -313,13 +206,9 @@ func (s *Service) issueSession(ctx context.Context, r Repository, user dbgen.Use
 	}); err != nil {
 		return nil, fmt.Errorf("create refresh token: %w", err)
 	}
-	var tenantID uuid.UUID
-	if tenant != nil {
-		tenantID = tenant.ID
-	}
 	access, _, err := s.tokens.IssueAccess(AccessTokenInput{
 		UserID: user.ID, Email: user.Email, TenantID: tenantID, SessionID: sess.ID, Scope: scope,
-		Platform: scope == authz.ScopePlatform && user.IsPlatformAdmin, MFASetup: mfaSetup,
+		Platform: scope == authz.ScopePlatform && user.IsPlatformAdmin,
 	})
 	if err != nil {
 		return nil, err
@@ -327,50 +216,18 @@ func (s *Service) issueSession(ctx context.Context, r Repository, user dbgen.Use
 	return &TokenResponse{
 		AccessToken: access, RefreshToken: refresh, TokenType: "Bearer",
 		ExpiresIn: int(s.tokens.AccessTTL().Seconds()), RefreshExpiresIn: int(s.opts.RefreshTTL.Seconds()),
-		Scope: string(scope), MFASetupRequired: mfaSetup, Tenant: summary, User: userSummary(user),
+		Scope: string(scope), Tenant: summary, User: userSummary(user),
 	}, nil
 }
 
-// registerFailure counts a failed attempt and locks the account at the threshold.
-func (s *Service) registerFailure(ctx context.Context, user dbgen.User, tenantID *uuid.UUID, reason string) error {
-	row, err := s.repo.RecordLoginFailure(ctx, dbgen.RecordLoginFailureParams{
-		ID: user.ID, MaxAttempts: int32(s.opts.MaxLoginAttempts), LockSeconds: int32(s.opts.LockoutDuration.Seconds()),
-	})
-	if err != nil {
-		return apperr.Internal(err)
-	}
-	action := audit.ActionLoginFailed
-	if reason == "bad_mfa_code" {
-		action = audit.ActionMFAFailed
-	}
-	s.loginFailedAction(ctx, action, tenantID, &user.ID, user.Email, reason)
-	if row.LockedUntil != nil && row.LockedUntil.After(s.now()) && row.FailedLoginCount == 0 {
-		s.metrics.Logins.WithLabelValues("locked").Inc()
-		_ = s.audit.Record(ctx, s.repo, audit.Entry{TenantID: tenantID, Action: audit.ActionAccountLocked,
-			TargetType: "user", TargetID: user.ID.String(), ActorEmail: user.Email,
-			Metadata: map[string]any{"locked_until": row.LockedUntil.UTC()}})
-		s.sendAsync("account_locked", mailer.AccountLockedEmail(user.Email, *row.LockedUntil))
-		return apperr.Locked("too many failed attempts; the account is temporarily locked").
-			WithDetails(map[string]any{"locked_until": row.LockedUntil.UTC()})
-	}
-	if reason == "bad_mfa_code" {
-		return apperr.Unauthenticated(apperr.CodeInvalidMFACode, "invalid authentication code")
-	}
-	return errInvalidCredentials
-}
-
 func (s *Service) loginFailed(ctx context.Context, tenantID, userID *uuid.UUID, email, reason string) {
-	s.loginFailedAction(ctx, audit.ActionLoginFailed, tenantID, userID, email, reason)
-}
-
-func (s *Service) loginFailedAction(ctx context.Context, action string, tenantID, userID *uuid.UUID, email, reason string) {
 	s.metrics.Logins.WithLabelValues("failure").Inc()
 	target := ""
 	if userID != nil {
 		target = userID.String()
 	}
 	if err := s.audit.Record(ctx, s.repo, audit.Entry{
-		TenantID: tenantID, Action: action, TargetType: "user", TargetID: target,
+		TenantID: tenantID, Action: audit.ActionLoginFailed, TargetType: "user", TargetID: target,
 		ActorEmail: email, ActorType: "anonymous", Metadata: map[string]any{"reason": reason},
 	}); err != nil {
 		s.log.Error("audit login failure", "error", err)
@@ -384,8 +241,8 @@ func (s *Service) loginFailedAction(ctx context.Context, action string, tenantID
 var errInvalidRefresh = apperr.Unauthenticated(apperr.CodeUnauthorized, "invalid or expired refresh token")
 
 // Refresh rotates the refresh token: the presented token is consumed and a new
-// pair is issued. Presenting an already-used token means it was stolen (or
-// replayed), so the whole session is revoked.
+// pair is issued for the SAME tenant. Presenting an already-used token means
+// it was stolen (or replayed), so the whole session is revoked.
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenResponse, error) {
 	rt, err := s.repo.GetRefreshTokenByHash(ctx, security.HashToken(refreshToken))
 	if database.IsNoRows(err) {
@@ -401,7 +258,6 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenRespo
 	if rt.SessionRevokedAt != nil || rt.ExpiresAt.Before(s.now()) {
 		return nil, errInvalidRefresh
 	}
-
 	user, err := s.repo.GetUserByID(ctx, rt.UserID)
 	if err != nil || user.Status != "active" {
 		return nil, errInvalidRefresh
@@ -440,23 +296,21 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (*TokenRespo
 			return err
 		}
 		var tenantID uuid.UUID
-		mfaSetup := false
 		var summary *TenantSummary
 		if tenant != nil {
 			tenantID = tenant.ID
-			mfaSetup = tenant.RequireMfa && !user.MfaEnabled
 			summary = &TenantSummary{ID: tenant.ID, Name: tenant.Name, Code: tenant.Code}
 		}
 		access, _, err := s.tokens.IssueAccess(AccessTokenInput{
 			UserID: user.ID, Email: user.Email, TenantID: tenantID, SessionID: rt.SessionID, Scope: scope,
-			Platform: scope == authz.ScopePlatform && user.IsPlatformAdmin, MFASetup: mfaSetup,
+			Platform: scope == authz.ScopePlatform && user.IsPlatformAdmin,
 		})
 		if err != nil {
 			return err
 		}
 		out = &TokenResponse{AccessToken: access, RefreshToken: refresh, TokenType: "Bearer",
 			ExpiresIn: int(s.tokens.AccessTTL().Seconds()), RefreshExpiresIn: int(s.opts.RefreshTTL.Seconds()),
-			Scope: string(scope), MFASetupRequired: mfaSetup, Tenant: summary, User: userSummary(user)}
+			Scope: string(scope), Tenant: summary, User: userSummary(user)}
 		return nil
 	})
 	if errors.Is(err, errReuse) {
@@ -525,20 +379,11 @@ func (s *Service) SwitchTenant(ctx context.Context, p authz.Principal, tenantCod
 	if m.Status != "active" {
 		return nil, apperr.Forbidden("your access to this organization is disabled")
 	}
-	sess, err := s.repo.GetSession(ctx, p.SessionID)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	if user.MfaEnabled && !sess.MfaVerified {
-		return nil, apperr.ForbiddenCode(apperr.CodeMFARequired, "log in again with your authentication code")
-	}
-
 	var out *TokenResponse
 	reason := "switched_tenant"
 	err = s.tx.WithTx(ctx, func(r Repository) error {
 		var err error
-		out, err = s.issueSession(ctx, r, user, &t, authz.ScopeTenant, sess.MfaVerified)
-		if err != nil {
+		if out, err = s.issueSession(ctx, r, user, &t, authz.ScopeTenant); err != nil {
 			return err
 		}
 		if _, err := r.RevokeSession(ctx, dbgen.RevokeSessionParams{ID: p.SessionID, Reason: &reason}); err != nil {
@@ -553,25 +398,6 @@ func (s *Service) SwitchTenant(ctx context.Context, p authz.Principal, tenantCod
 	}
 	s.sessions.MarkSessionsRevoked(ctx, p.SessionID)
 	return out, nil
-}
-
-// ---------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------
-
-// sendAsync delivers an e-mail without blocking the request. (A transactional
-// outbox would make delivery durable; listed as a next step in the design doc.)
-func (s *Service) sendAsync(kind string, msg mailer.Message) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		if err := s.mail.Send(ctx, msg); err != nil {
-			s.metrics.EmailsSent.WithLabelValues(kind, "error").Inc()
-			s.log.Error("send email failed", "type", kind, "error", err)
-			return
-		}
-		s.metrics.EmailsSent.WithLabelValues(kind, "sent").Inc()
-	}()
 }
 
 func truncate(s string, n int) string {

@@ -7,7 +7,6 @@ package dbgen
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -35,7 +34,7 @@ func (q *Queries) CountTenants(ctx context.Context, arg CountTenantsParams) (int
 const createTenant = `-- name: CreateTenant :one
 INSERT INTO tenants (name, code)
 VALUES ($1, $2)
-RETURNING id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at
+RETURNING id, name, code, status, created_at, updated_at
 `
 
 type CreateTenantParams struct {
@@ -51,13 +50,6 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Ten
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -65,7 +57,7 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Ten
 }
 
 const getTenantByCode = `-- name: GetTenantByCode :one
-SELECT id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at FROM tenants WHERE code = $1
+SELECT id, name, code, status, created_at, updated_at FROM tenants WHERE code = $1
 `
 
 func (q *Queries) GetTenantByCode(ctx context.Context, code string) (Tenant, error) {
@@ -76,13 +68,6 @@ func (q *Queries) GetTenantByCode(ctx context.Context, code string) (Tenant, err
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -90,7 +75,7 @@ func (q *Queries) GetTenantByCode(ctx context.Context, code string) (Tenant, err
 }
 
 const getTenantByID = `-- name: GetTenantByID :one
-SELECT id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at FROM tenants WHERE id = $1
+SELECT id, name, code, status, created_at, updated_at FROM tenants WHERE id = $1
 `
 
 func (q *Queries) GetTenantByID(ctx context.Context, id uuid.UUID) (Tenant, error) {
@@ -101,13 +86,6 @@ func (q *Queries) GetTenantByID(ctx context.Context, id uuid.UUID) (Tenant, erro
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -115,7 +93,7 @@ func (q *Queries) GetTenantByID(ctx context.Context, id uuid.UUID) (Tenant, erro
 }
 
 const getTenantByIDForUpdate = `-- name: GetTenantByIDForUpdate :one
-SELECT id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at FROM tenants WHERE id = $1 FOR UPDATE
+SELECT id, name, code, status, created_at, updated_at FROM tenants WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetTenantByIDForUpdate(ctx context.Context, id uuid.UUID) (Tenant, error) {
@@ -126,130 +104,14 @@ func (q *Queries) GetTenantByIDForUpdate(ctx context.Context, id uuid.UUID) (Ten
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const getTenantDailyLogins = `-- name: GetTenantDailyLogins :many
-SELECT
-    date_trunc('day', created_at)::date                                   AS day,
-    count(*) FILTER (WHERE action = 'auth.login.succeeded')::int          AS succeeded,
-    count(*) FILTER (WHERE action = 'auth.login.failed')::int             AS failed
-FROM audit_logs
-WHERE tenant_id = $1
-  AND created_at >= now() - make_interval(days => $2::int)
-  AND action IN ('auth.login.succeeded', 'auth.login.failed')
-GROUP BY 1
-ORDER BY 1
-`
-
-type GetTenantDailyLoginsParams struct {
-	TenantID *uuid.UUID `json:"tenant_id"`
-	Days     int32      `json:"days"`
-}
-
-type GetTenantDailyLoginsRow struct {
-	Day       time.Time `json:"day"`
-	Succeeded int32     `json:"succeeded"`
-	Failed    int32     `json:"failed"`
-}
-
-func (q *Queries) GetTenantDailyLogins(ctx context.Context, arg GetTenantDailyLoginsParams) ([]GetTenantDailyLoginsRow, error) {
-	rows, err := q.db.Query(ctx, getTenantDailyLogins, arg.TenantID, arg.Days)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GetTenantDailyLoginsRow{}
-	for rows.Next() {
-		var i GetTenantDailyLoginsRow
-		if err := rows.Scan(&i.Day, &i.Succeeded, &i.Failed); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getTenantObjectCounts = `-- name: GetTenantObjectCounts :one
-SELECT
-    (SELECT count(*) FROM roles r WHERE r.tenant_id = $1)::int AS roles,
-    (SELECT count(*) FROM sessions s
-      WHERE s.tenant_id = $1 AND s.revoked_at IS NULL AND s.expires_at > now())::int AS active_sessions,
-    (SELECT count(*) FROM invitations i
-      WHERE i.tenant_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
-        AND i.expires_at > now())::int AS pending_invitations,
-    (SELECT count(*) FROM api_keys k
-      WHERE k.tenant_id = $1 AND k.revoked_at IS NULL
-        AND (k.expires_at IS NULL OR k.expires_at > now()))::int AS active_api_keys
-`
-
-type GetTenantObjectCountsRow struct {
-	Roles              int32 `json:"roles"`
-	ActiveSessions     int32 `json:"active_sessions"`
-	PendingInvitations int32 `json:"pending_invitations"`
-	ActiveApiKeys      int32 `json:"active_api_keys"`
-}
-
-func (q *Queries) GetTenantObjectCounts(ctx context.Context, tenantID uuid.UUID) (GetTenantObjectCountsRow, error) {
-	row := q.db.QueryRow(ctx, getTenantObjectCounts, tenantID)
-	var i GetTenantObjectCountsRow
-	err := row.Scan(
-		&i.Roles,
-		&i.ActiveSessions,
-		&i.PendingInvitations,
-		&i.ActiveApiKeys,
-	)
-	return i, err
-}
-
-const getTenantUserStats = `-- name: GetTenantUserStats :one
-SELECT
-    count(*)::int                                          AS total_users,
-    count(*) FILTER (WHERE m.status = 'active')::int       AS active_users,
-    count(*) FILTER (WHERE m.status = 'disabled')::int     AS disabled_users,
-    count(*) FILTER (WHERE u.mfa_enabled)::int             AS mfa_enabled_users,
-    count(*) FILTER (WHERE u.locked_until > now())::int    AS locked_users
-FROM tenant_memberships m
-JOIN users u ON u.id = m.user_id
-WHERE m.tenant_id = $1 AND m.deleted_at IS NULL AND u.deleted_at IS NULL
-`
-
-type GetTenantUserStatsRow struct {
-	TotalUsers      int32 `json:"total_users"`
-	ActiveUsers     int32 `json:"active_users"`
-	DisabledUsers   int32 `json:"disabled_users"`
-	MfaEnabledUsers int32 `json:"mfa_enabled_users"`
-	LockedUsers     int32 `json:"locked_users"`
-}
-
-func (q *Queries) GetTenantUserStats(ctx context.Context, tenantID uuid.UUID) (GetTenantUserStatsRow, error) {
-	row := q.db.QueryRow(ctx, getTenantUserStats, tenantID)
-	var i GetTenantUserStatsRow
-	err := row.Scan(
-		&i.TotalUsers,
-		&i.ActiveUsers,
-		&i.DisabledUsers,
-		&i.MfaEnabledUsers,
-		&i.LockedUsers,
-	)
-	return i, err
-}
-
 const listTenants = `-- name: ListTenants :many
-SELECT id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at FROM tenants
+SELECT id, name, code, status, created_at, updated_at FROM tenants
 WHERE ($1::text IS NULL OR status = $1::text)
   AND ($2::text IS NULL
        OR name ILIKE '%' || $2::text || '%'
@@ -284,13 +146,6 @@ func (q *Queries) ListTenants(ctx context.Context, arg ListTenantsParams) ([]Ten
 			&i.Name,
 			&i.Code,
 			&i.Status,
-			&i.PasswordMinLength,
-			&i.PasswordRequireUpper,
-			&i.PasswordRequireLower,
-			&i.PasswordRequireNumber,
-			&i.PasswordRequireSymbol,
-			&i.RequireMfa,
-			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -304,55 +159,25 @@ func (q *Queries) ListTenants(ctx context.Context, arg ListTenantsParams) ([]Ten
 	return items, nil
 }
 
-const updateTenant = `-- name: UpdateTenant :one
-UPDATE tenants SET
-    name                    = $1,
-    password_min_length     = $2,
-    password_require_upper  = $3,
-    password_require_lower  = $4,
-    password_require_number = $5,
-    password_require_symbol = $6,
-    require_mfa             = $7,
-    version                 = version + 1
-WHERE id = $8
-RETURNING id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at
+const updateTenantName = `-- name: UpdateTenantName :one
+UPDATE tenants SET name = $1
+WHERE id = $2
+RETURNING id, name, code, status, created_at, updated_at
 `
 
-type UpdateTenantParams struct {
-	Name                  string    `json:"name"`
-	PasswordMinLength     int32     `json:"password_min_length"`
-	PasswordRequireUpper  bool      `json:"password_require_upper"`
-	PasswordRequireLower  bool      `json:"password_require_lower"`
-	PasswordRequireNumber bool      `json:"password_require_number"`
-	PasswordRequireSymbol bool      `json:"password_require_symbol"`
-	RequireMfa            bool      `json:"require_mfa"`
-	ID                    uuid.UUID `json:"id"`
+type UpdateTenantNameParams struct {
+	Name string    `json:"name"`
+	ID   uuid.UUID `json:"id"`
 }
 
-func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Tenant, error) {
-	row := q.db.QueryRow(ctx, updateTenant,
-		arg.Name,
-		arg.PasswordMinLength,
-		arg.PasswordRequireUpper,
-		arg.PasswordRequireLower,
-		arg.PasswordRequireNumber,
-		arg.PasswordRequireSymbol,
-		arg.RequireMfa,
-		arg.ID,
-	)
+func (q *Queries) UpdateTenantName(ctx context.Context, arg UpdateTenantNameParams) (Tenant, error) {
+	row := q.db.QueryRow(ctx, updateTenantName, arg.Name, arg.ID)
 	var i Tenant
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -360,9 +185,9 @@ func (q *Queries) UpdateTenant(ctx context.Context, arg UpdateTenantParams) (Ten
 }
 
 const updateTenantStatus = `-- name: UpdateTenantStatus :one
-UPDATE tenants SET status = $1, version = version + 1
+UPDATE tenants SET status = $1
 WHERE id = $2
-RETURNING id, name, code, status, password_min_length, password_require_upper, password_require_lower, password_require_number, password_require_symbol, require_mfa, version, created_at, updated_at
+RETURNING id, name, code, status, created_at, updated_at
 `
 
 type UpdateTenantStatusParams struct {
@@ -378,13 +203,6 @@ func (q *Queries) UpdateTenantStatus(ctx context.Context, arg UpdateTenantStatus
 		&i.Name,
 		&i.Code,
 		&i.Status,
-		&i.PasswordMinLength,
-		&i.PasswordRequireUpper,
-		&i.PasswordRequireLower,
-		&i.PasswordRequireNumber,
-		&i.PasswordRequireSymbol,
-		&i.RequireMfa,
-		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
