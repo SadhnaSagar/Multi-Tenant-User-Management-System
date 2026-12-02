@@ -122,7 +122,7 @@ definitions:
     - email
     - full_name
     type: object
-  CursorResponse-internal_audit_LogDTO:
+  CursorResponse-controller_LogDTO:
     properties:
       data:
         items:
@@ -164,32 +164,32 @@ definitions:
           $ref: '#/definitions/RoleDTO'
         type: array
     type: object
-  DataResponse-array_internal_role_PermissionDTO:
+  DataResponse-array_controller_PermissionDTO:
     properties:
       data:
         items:
           $ref: '#/definitions/PermissionDTO'
         type: array
     type: object
-  DataResponse-internal_auth_MeResponse:
+  DataResponse-controller_CreateResult:
     properties:
       data:
-        $ref: '#/definitions/MeResponse'
+        $ref: '#/definitions/CreateResult'
     type: object
-  DataResponse-internal_auth_TokenResponse:
-    properties:
-      data:
-        $ref: '#/definitions/TokenResponse'
-    type: object
-  DataResponse-internal_role_Matrix:
+  DataResponse-controller_Matrix:
     properties:
       data:
         $ref: '#/definitions/Matrix'
     type: object
-  DataResponse-internal_tenant_CreateResult:
+  DataResponse-controller_MeResponse:
     properties:
       data:
-        $ref: '#/definitions/CreateResult'
+        $ref: '#/definitions/MeResponse'
+    type: object
+  DataResponse-controller_TokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/TokenResponse'
     type: object
   ErrorBody:
     properties:
@@ -353,16 +353,7 @@ definitions:
       pagination:
         $ref: '#/definitions/Pagination'
     type: object
-  PageResponse-internal_role_RoleDTO:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/RoleDTO'
-        type: array
-      pagination:
-        $ref: '#/definitions/Pagination'
-    type: object
-  PageResponse-internal_user_AccountDTO:
+  PageResponse-controller_AccountDTO:
     properties:
       data:
         items:
@@ -371,7 +362,16 @@ definitions:
       pagination:
         $ref: '#/definitions/Pagination'
     type: object
-  PageResponse-internal_user_UserDTO:
+  PageResponse-controller_RoleDTO:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/RoleDTO'
+        type: array
+      pagination:
+        $ref: '#/definitions/Pagination'
+    type: object
+  PageResponse-controller_UserDTO:
     properties:
       data:
         items:
@@ -743,7 +743,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/CursorResponse-internal_audit_LogDTO'
+            $ref: '#/definitions/CursorResponse-controller_LogDTO'
         "401":
           description: Unauthorized
           schema:
@@ -777,7 +777,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-controller_TokenResponse'
         "400":
           description: Bad Request
           schema:
@@ -828,7 +828,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-controller_TokenResponse'
         "401":
           description: Unauthorized
           schema:
@@ -855,7 +855,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_TokenResponse'
+            $ref: '#/definitions/DataResponse-controller_TokenResponse'
         "404":
           description: not a member (indistinguishable from not existing)
           schema:
@@ -875,7 +875,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_auth_MeResponse'
+            $ref: '#/definitions/DataResponse-controller_MeResponse'
         "401":
           description: Unauthorized
           schema:
@@ -947,7 +947,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-array_internal_role_PermissionDTO'
+            $ref: '#/definitions/DataResponse-array_controller_PermissionDTO'
         "403":
           description: Forbidden
           schema:
@@ -986,7 +986,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/CursorResponse-internal_audit_LogDTO'
+            $ref: '#/definitions/CursorResponse-controller_LogDTO'
         "403":
           description: Forbidden
           schema:
@@ -1046,7 +1046,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/DataResponse-internal_tenant_CreateResult'
+            $ref: '#/definitions/DataResponse-controller_CreateResult'
         "400":
           description: Bad Request
           schema:
@@ -1170,7 +1170,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_user_AccountDTO'
+            $ref: '#/definitions/PageResponse-controller_AccountDTO'
         "403":
           description: Forbidden
           schema:
@@ -1304,7 +1304,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_role_RoleDTO'
+            $ref: '#/definitions/PageResponse-controller_RoleDTO'
         "403":
           description: Forbidden
           schema:
@@ -1483,7 +1483,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/DataResponse-internal_role_Matrix'
+            $ref: '#/definitions/DataResponse-controller_Matrix'
       security:
       - BearerAuth: []
       summary: Role x permission matrix
@@ -1565,7 +1565,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/PageResponse-internal_user_UserDTO'
+            $ref: '#/definitions/PageResponse-controller_UserDTO'
         "401":
           description: Unauthorized
           schema:

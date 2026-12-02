@@ -22,7 +22,7 @@ linters:
         - G115 # int conversions are bounded by validation
   exclusions:
     paths:
-      - internal/store/dbgen
+      - model/(db|models|querier|.*\.sql)\.go
       - docs/swagger
     rules:
       - path: _test\.go
